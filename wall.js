@@ -22,7 +22,7 @@
     const W = { page: null, sub: null, lastTouch: Date.now(), minute: -1, press: {} };
     // Homepage: 'house' (whole house = Screen), 'room:<area id>' (that room's own dashboard) or one of the pages. Stored per device.
     const startValue = () => { const v = settings.wallStart || 'home'; return v === 'screen' ? 'house' : v; };
-    const startPage = () => { const v = startValue(); if (v === 'house' || /^room:/.test(v)) return 'screen'; return PAGES.some((p) => p[0] === v) ? v : 'home'; };
+    const startPage = () => { const v = startValue(); if (v === 'house' || /^room:/.test(v)) return 'screen'; if (v === 'woning' && window.ComfortWoning) return 'woning'; return PAGES.some((p) => p[0] === v) ? v : 'home'; };
     const startSub = () => { const v = startValue(); return /^room:/.test(v) ? { t: 'room', id: v.slice(5) } : null; };
     const atStart = () => { const s0 = startSub(); return W.page === startPage() && (s0 ? !!W.sub && W.sub.t === 'room' && W.sub.id === s0.id : !W.sub); };
     function goStart() { W.page = startPage(); W.sub = startSub(); }
@@ -30,6 +30,7 @@
       const m = core.model(); const out = [['house', L('Whole house (Screen)', 'Hele huis (Screen)')]]; const seen = {};
       screenRooms(m).forEach(({ r, label }) => { seen[r.id] = 1; out.push(['room:' + r.id, label]); });
       m.rooms.filter((r) => !seen[r.id] && r.id !== '_none').forEach((r) => out.push(['room:' + r.id, r.name]));
+      if (window.ComfortWoning) out.splice(1, 0, ['woning', L('Home – nicer version of Woning', 'Woning (mooie versie van je HA-dashboard)')]);
       PAGES.filter((p) => p[0] !== 'screen').forEach(([id, , lbl]) => out.push([id, lbl()]));
       return out;
     }
@@ -38,6 +39,7 @@
     // season for the Screen animations: setting wallScene = auto | winter | spring | summer | autumn | off
     function seasonKey() { const v = settings.wallScene || 'auto'; if (v !== 'auto') return v; const m = new Date().getMonth(); return m === 11 || m <= 1 ? 'winter' : m <= 4 ? 'spring' : m <= 7 ? 'summer' : 'autumn'; }
     let SOUNDS = null; // speakers + Sounds tab (sounds.js)
+    let WONING = null; // nicer version of the HA dashboard "Woning" (woning.js) – homepage only
 
     function active() {
       const lay = settings.layout || 'auto';
@@ -84,22 +86,22 @@
       const date = now.toLocaleDateString(nl() ? 'nl-NL' : undefined, { weekday: 'long', day: 'numeric', month: 'long' });
       const out = core.outsideTemp(); const w = m.weather && core.st(m.weather);
       const cond = w && core.avail(w) ? String(w.state).replace(/-/g, ' ') : '';
-      const WI = { sunny: 'sun', 'clear night': 'moon', cloudy: 'sunmoon', partlycloudy: 'sunmoon', rainy: 'drop', pouring: 'drop', snowy: 'snow', fog: 'sunmoon', lightning: 'bolt', 'lightning rainy': 'bolt', windy: 'wind' };
       const lamps = lights(m).filter((e) => core.isOn(e, core.st(e))).length;
       const acsOn = core.acList(m).filter((e) => core.isOn(e, core.st(e))).length;
       const conn = S.conn === 'connected' ? 'ok' : S.conn === 'error' || S.conn === 'auth_invalid' ? 'bad' : 'warn';
       const connTxt = S.conn === 'connected' ? L('Connected', 'Verbonden') : S.conn === 'reconnecting' ? L('Reconnecting', 'Opnieuw verbinden') : S.conn === 'idle' ? L('Not logged in', 'Niet ingelogd') : S.conn === 'error' ? L('No connection', 'Geen verbinding') : L('Connecting', 'Verbinden');
       return `<header class="w-top" data-k="w-top"><div class="w-clock"><span class="w-time num">${hh}<i class="w-colon">:</i>${mm}</span><span class="w-date">${esc(date)}</span></div>
-<div class="w-weather">${out.v != null ? `<span class="w-wi">${ic(WI[cond] || 'sun')}</span><span class="w-out num">${T(out.v)}</span><span class="w-wl">${esc(cond ? wName(cond) : L('Outside', 'Buiten'))}</span>` : ''}</div>
+<div class="w-weather">${out.v != null ? `<span class="w-wi">${ic(WICON[cond] || 'sun')}</span><span class="w-out num">${T(out.v)}</span><span class="w-wl">${esc(cond ? wName(cond) : L('Outside', 'Buiten'))}</span>` : ''}</div>
 <div class="w-stat"><span class="w-chip" title="${L('Lights on', 'Lampen aan')}">${ic('light')}<b class="num">${lamps}</b></span><span class="w-chip" title="${L('Air conditioners on', 'Airco’s aan')}">${ic('climate')}<b class="num">${acsOn}</b></span><span class="w-conn ${conn}"><i></i>${esc(connTxt)}</span></div></header>`;
     }
     const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
     const WNL = { sunny: 'Zonnig', 'clear night': 'Helder', cloudy: 'Bewolkt', partlycloudy: 'Half bewolkt', rainy: 'Regen', pouring: 'Stortregen', snowy: 'Sneeuw', 'snowy rainy': 'Natte sneeuw', fog: 'Mist', hail: 'Hagel', lightning: 'Onweer', 'lightning rainy': 'Onweer en regen', windy: 'Winderig', 'windy variant': 'Winderig', exceptional: 'Uitzonderlijk' };
     const WEN = { partlycloudy: 'Partly cloudy', 'clear night': 'Clear night' };
+    const WICON = { sunny: 'sun', 'clear night': 'moon', cloudy: 'sunmoon', partlycloudy: 'sunmoon', rainy: 'drop', pouring: 'drop', snowy: 'snow', fog: 'sunmoon', lightning: 'bolt', 'lightning rainy': 'bolt', windy: 'wind' };
     const wName = (c) => (nl() ? WNL[c] : WEN[c]) || cap(c);
     function rail() {
       const cur = W.page;
-      return `<nav class="w-rail" data-k="w-rail" aria-label="Dashboard"><div class="w-logo" aria-hidden="true"><i></i></div>${PAGES.map(([id, icon, lbl]) => `<button class="w-nav${cur === id ? ' on' : ''}" data-wact="page" data-v="${id}" data-k="wn-${id}" aria-label="${esc(lbl())}" ${cur === id ? 'aria-current="page"' : ''}>${ic(icon)}<span>${esc(lbl())}</span></button>`).join('')}
+      return `<nav class="w-rail" data-k="w-rail" aria-label="Dashboard"><button class="w-logo${W.page === 'woning' ? ' on' : ''}" data-wact="home-start" aria-label="${L('Homepage', 'Homepage')}"><i></i></button>${PAGES.map(([id, icon, lbl]) => `<button class="w-nav${cur === id ? ' on' : ''}" data-wact="page" data-v="${id}" data-k="wn-${id}" aria-label="${esc(lbl())}" ${cur === id ? 'aria-current="page"' : ''}>${ic(icon)}<span>${esc(lbl())}</span></button>`).join('')}
 <div class="w-rail-sp"></div>${SOUNDS ? `<button class="w-nav${cur === 'sounds' ? ' on' : ''}" data-wact="page" data-v="sounds" data-k="wn-sounds" aria-label="Sounds">${ic('speaker')}<span>Sounds</span></button>` : ''}<button class="w-nav${cur === 'settings' ? ' on' : ''}" data-wact="page" data-v="settings" data-k="wn-settings" aria-label="${L('Settings', 'Instellingen')}">${ic('settings')}<span>${L('Settings', 'Instellingen')}</span></button></nav>`;
     }
     function tile(e, big) {
@@ -376,6 +378,7 @@ ${own ? `<div class="m-btns"><button class="btn" data-wact="ren-reset">${ic('ref
       let body;
       if (W.page === 'settings') body = pSettingsWrap();
       else if (W.page === 'sounds' && SOUNDS && !loading) body = SOUNDS.pageHTML();
+      else if (W.page === 'woning' && WONING && !loading) body = WONING.pageHTML();
       else if (loading) body = `<div class="w-load" data-k="w-load"><div class="w-ring"><i></i></div><p>${S.conn === 'idle' ? L('Log in to Home Assistant to start.', 'Log in bij Home Assistant om te beginnen.') : L('Connecting to Home Assistant…', 'Verbinden met Home Assistant…')}</p></div>`;
       else body = W.page === 'screen' ? pScreen(m) : W.page === 'calendar' ? (core.extra() ? core.extra().calendarHTML(true) : '') : W.page === 'lights' ? pLights(m) : W.page === 'climate' ? pClimate(m) : W.page === 'devices' ? pDevices(m) : W.page === 'sensors' ? pSensors(m) : W.page === 'autos' ? pAutos() : pHome(m);
       core.st('__clock');
@@ -410,7 +413,7 @@ ${own ? `<div class="m-btns"><button class="btn" data-wact="ren-reset">${ic('ref
     document.addEventListener('click', (ev) => {
       const el = ev.target.closest && ev.target.closest('[data-wact]'); if (!el || !active()) return;
       const a = el.dataset.wact;
-      if (a === 'page') go(el.dataset.v); else if (a === 'alloff') allOff();
+      if (a === 'page') go(el.dataset.v); else if (a === 'home-start') { S.sheet = null; goStart(); core.schedule(true); window.scrollTo(0, 0); } else if (a === 'alloff') allOff();
       else if (a === 'screen-heat') { W.sub = { t: 'heat' }; core.schedule(true); window.scrollTo(0, 0); }
       else if (a === 'screen-room') { W.sub = { t: 'room', id: el.dataset.v }; core.schedule(true); window.scrollTo(0, 0); }
       else if (a === 'screen-back') { W.sub = null; core.schedule(true); window.scrollTo(0, 0); }
@@ -497,6 +500,7 @@ ${own ? `<div class="m-btns"><button class="btn" data-wact="ren-reset">${ic('ref
     }, 5000);
 
     if (window.ComfortSounds) SOUNDS = window.ComfortSounds(core);
+    if (window.ComfortWoning) WONING = window.ComfortWoning(Object.assign({}, core, { panel, tile: (e) => tile(e), acCard, heaterCard, weatherIcon: (c) => WICON[String(c || '').replace(/-/g, ' ')] || 'sun', weatherName: (c) => wName(String(c || '').replace(/-/g, ' ')) }));
     if (window.ComfortMoods) MOODS = window.ComfortMoods(Object.assign({}, core, { panel, fx: () => FX }));
     if (window.ComfortFX) FX = window.ComfortFX(Object.assign({}, core, { wallInfo: () => ({ active: active(), page: W.page, dimmed, black, season: seasonKey() }), moods: () => MOODS }));
     if (MOODS && SOUNDS && MOODS.useSounds) MOODS.useSounds(SOUNDS);
