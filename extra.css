@@ -71,3 +71,31 @@ html.lay-wall .cal-main,html.lay-wall .cal-side{background:var(--w-panel);border
 @media (max-width:900px){.cal-wrap{grid-template-columns:minmax(0,1fr)} .cal-cell{min-height:70px}}
 /* laptop nav with the extra calendar tab */
 nav.bn .in.n8{grid-template-columns:repeat(8,1fr)}
+
+/* 1.18 – schedule card "Kerstverlichting Oscar" (phone + iPad) */
+.xs-h{display:-webkit-box;display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:space-between;justify-content:space-between;min-height:44px}
+.xs-h h2{display:-webkit-box;display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;margin:0;font-size:18px} .xs-h h2 svg{width:20px;height:20px;margin-right:8px;color:#e0453a}
+.xs-tg{position:relative;width:62px;height:40px;border-radius:20px;background:rgba(127,127,127,.3);-webkit-flex:none;flex:none;-webkit-transition:background-color .2s;transition:background-color .2s}
+.xs-tg i{position:absolute;top:4px;left:4px;width:32px;height:32px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);-webkit-transition:-webkit-transform .2s;transition:transform .2s}
+.xs-tg.on{background:#34c759} .xs-tg.on i{-webkit-transform:translateX(22px);transform:translateX(22px)} .xs-tg[disabled]{opacity:.4}
+.xs-sub{display:-webkit-box;display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;margin:6px -4px 4px}
+.xs-dev{display:-webkit-inline-box;display:-webkit-inline-flex;display:inline-flex;-webkit-align-items:center;align-items:center;font-size:13px;font-weight:600;padding:6px 10px;margin:4px;border-radius:14px;background:rgba(127,127,127,.1);opacity:.75}
+.xs-dev svg{width:15px;height:15px;margin-right:6px} .xs-dev.on{opacity:1;background:rgba(242,193,78,.22)} .xs-dev.on svg{color:#e6a400}
+.xs-times{display:-webkit-box;display:-webkit-flex;display:flex;-webkit-align-items:flex-end;align-items:flex-end;margin:12px 0 8px}
+.xs-times label{-webkit-box-flex:1;-webkit-flex:1;flex:1} .xs-times label span{display:block;font-size:12px;font-weight:650;opacity:.65;margin-bottom:4px}
+.xs-times input{width:100%;min-height:48px;box-sizing:border-box;border-radius:14px;border:1px solid rgba(127,127,127,.25);background:transparent;color:inherit;font-size:20px;font-weight:600;padding:0 12px}
+.xs-arrow{padding:0 12px 12px;opacity:.5}
+.xs-days{display:-webkit-box;display:-webkit-flex;display:flex;margin:4px -3px}
+.xs-day{-webkit-box-flex:1;-webkit-flex:1;flex:1;min-height:44px;margin:0 3px;border-radius:14px;font-weight:700;font-size:14px;background:rgba(127,127,127,.12);color:inherit}
+.xs-day.on{background:#e0453a;color:#fff}
+.xs-note{font-size:13px;opacity:.75;margin:8px 0} .xs-note .bad{color:#ff453a}
+.xs-quick{display:-webkit-box;display:-webkit-flex;display:flex;margin:0 -4px} .xs-quick .btn{-webkit-box-flex:1;-webkit-flex:1;flex:1;margin:0 4px;width:auto} .xs-quick .btn svg,.xs-install svg{margin-right:8px}
+.xs-install{width:100%}
+.xs-card{padding:16px}
+.xs-times label{min-width:0} .xs-times input{min-width:0;-webkit-appearance:none;appearance:none} @media (max-width:500px){.xs-times input{font-size:17px;padding:0 8px} .xs-arrow{padding:0 6px 12px}}
+.xs-sub{-webkit-align-items:center;align-items:center}
+.xs-dev{padding-right:2px}
+.xs-rm{width:40px;height:40px;margin-left:4px;border-radius:50%;display:-webkit-inline-box;display:-webkit-inline-flex;display:inline-flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center;background:transparent;color:inherit;opacity:.6}
+.xs-rm svg{width:14px;height:14px;margin:0} .xs-rm:active{opacity:1}
+.xs-plus{display:-webkit-inline-box;display:-webkit-inline-flex;display:inline-flex;-webkit-align-items:center;align-items:center;min-height:42px;padding:0 12px;margin:4px;border-radius:14px;border:1px dashed rgba(127,127,127,.45);background:transparent;color:inherit;font-weight:600;font-size:13px} .xs-plus svg{width:15px;height:15px;margin-right:6px}
+.xs-add{min-height:40px;margin:4px;border-radius:12px;border:1px solid rgba(127,127,127,.3);background:transparent;color:inherit;font-size:15px;padding:0 10px;max-width:100%}

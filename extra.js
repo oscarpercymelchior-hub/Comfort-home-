@@ -85,7 +85,11 @@
     /* ---- school timetable from Zermelo (zportal.nl). The one-time "koppelcode" is exchanged for a token,
        which stays on this device only (like the Home Assistant login). Lessons appear in the calendar automatically. ---- */
     const ZM = { err: '', busy: false };
-    const zget = () => { try { const z = JSON.parse(localStorage.getItem('ch.zermelo') || 'null'); return z && z.school && z.token ? z : null; } catch (e) { return null; } };
+    // per Home Assistant user: on a shared iPad Oscar's timetable is only visible when Oscar is logged in
+    const zkey = () => 'ch.zermelo' + (S.userId ? '.' + S.userId : '');
+    const zget = () => { try {
+      if (S.userId && !localStorage.getItem(zkey()) && localStorage.getItem('ch.zermelo')) { localStorage.setItem(zkey(), localStorage.getItem('ch.zermelo')); localStorage.removeItem('ch.zermelo'); } // one-time move of the old device-wide link to the current user
+      const z = JSON.parse(localStorage.getItem(zkey()) || 'null'); return z && z.school && z.token ? z : null; } catch (e) { return null; } };
     function zreq(method, url, body) {
       return new Promise((ok, bad) => { const x = new XMLHttpRequest(); x.open(method, url, true); x.timeout = 12000;
         if (body) x.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
@@ -98,7 +102,7 @@
       if (!/^[0-9a-z]{6,40}$/i.test(code)) { ZM.err = L('Fill in the code from Zermelo (Koppelingen → Koppel App).', 'Vul de koppelcode uit Zermelo in (Koppelingen → Koppel App).'); core.schedule(true); return; }
       ZM.busy = true; ZM.err = ''; core.schedule(true);
       zreq('POST', 'https://' + school + '.zportal.nl/api/v3/oauth/token', 'grant_type=authorization_code&code=' + encodeURIComponent(code))
-        .then((r) => { if (!r.access_token) throw new Error('no token'); localStorage.setItem('ch.zermelo', JSON.stringify({ school, token: r.access_token })); ZM.busy = false; CAL.cache = {}; core.toast(L('School timetable connected', 'Schoolrooster gekoppeld'), 'ok'); core.schedule(true); })
+        .then((r) => { if (!r.access_token) throw new Error('no token'); localStorage.setItem(zkey(), JSON.stringify({ school, token: r.access_token })); ZM.busy = false; CAL.cache = {}; core.toast(L('School timetable connected', 'Schoolrooster gekoppeld'), 'ok'); core.schedule(true); })
         .catch((e) => { ZM.busy = false; ZM.err = e.message; core.schedule(true); });
     }
     function zfetch(a, b) {
@@ -166,7 +170,7 @@
       else if (a === 'deco-apply') { if (S.decoPreview) settings.deco = S.decoPreview; S.decoPreview = null; core.saveSettings(); decoNow = null; core.schedule(true); core.toast(L('Decoration saved', 'Decoratie opgeslagen'), 'ok'); }
       else if (a === 'deco-cancel') { S.decoPreview = null; decoNow = null; core.schedule(true); }
       else if (a === 'zm-on') { const sc = document.querySelector('[data-xin=zm-school]'); const cd = document.querySelector('[data-xin=zm-code]'); ZM.school = sc ? sc.value : ''; zconnect(ZM.school, cd ? cd.value : ''); }
-      else if (a === 'zm-off') { if (window.confirm(L('Disconnect the school timetable on this device?', 'Schoolrooster op dit apparaat ontkoppelen?'))) { localStorage.removeItem('ch.zermelo'); CAL.cache = {}; ZM.err = ''; core.schedule(true); } }
+      else if (a === 'zm-off') { if (window.confirm(L('Disconnect the school timetable on this device?', 'Schoolrooster op dit apparaat ontkoppelen?'))) { localStorage.removeItem(zkey()); CAL.cache = {}; ZM.err = ''; core.schedule(true); } }
       else if (a === 'cal-view') { CAL.view = el.dataset.v; core.schedule(true); }
       else if (a === 'cal-today') { CAL.date = startOfDay(new Date()); core.schedule(true); }
       else if (a === 'cal-prev' || a === 'cal-next') { const k = a === 'cal-next' ? 1 : -1; const d = new Date(CAL.date); if (CAL.view === 'month') d.setMonth(d.getMonth() + k, 1); else d.setDate(d.getDate() + (CAL.view === 'week' ? 7 : 1) * k); CAL.date = startOfDay(d); core.schedule(true); }

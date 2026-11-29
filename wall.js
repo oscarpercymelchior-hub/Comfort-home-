@@ -22,14 +22,16 @@
     const W = { page: null, sub: null, lastTouch: Date.now(), minute: -1, press: {} };
     // Homepage: 'house' (whole house = Screen), 'room:<area id>' (that room's own dashboard) or one of the pages. Stored per device.
     const startValue = () => { const v = settings.wallStart || 'home'; return v === 'screen' ? 'house' : v; };
-    const startPage = () => { const v = startValue(); if (v === 'house' || /^room:/.test(v)) return 'screen'; if (v === 'woning' && window.ComfortWoning) return 'woning'; if (v === 'apple' && window.ComfortApple) return 'apple'; return PAGES.some((p) => p[0] === v) ? v : 'home'; };
-    const startSub = () => { const v = startValue(); return /^room:/.test(v) ? { t: 'room', id: v.slice(5) } : null; };
-    const atStart = () => { const s0 = startSub(); return W.page === startPage() && (s0 ? !!W.sub && W.sub.t === 'room' && W.sub.id === s0.id : !W.sub); };
+    const startPage = () => { const v = startValue(); if (/^home:/.test(v) && window.ComfortHomes) return 'custom'; if (v === 'house' || /^room:/.test(v)) return 'screen'; if (v === 'woning' && window.ComfortWoning) return 'woning'; if (v === 'apple' && window.ComfortApple) return 'apple'; return PAGES.some((p) => p[0] === v) ? v : 'home'; };
+    const startSub = () => { const v = startValue(); return /^home:/.test(v) ? { t: 'home', key: v.slice(5) } : /^room:/.test(v) ? { t: 'room', id: v.slice(5) } : null; };
+    const atStart = () => { const s0 = startSub(); return W.page === startPage() && (s0 ? !!W.sub && W.sub.t === s0.t && (W.sub.id === s0.id || (s0.key && W.sub.key === s0.key)) : !W.sub); };
     function goStart() { W.page = startPage(); W.sub = startSub(); }
+    const HOMES_KEYS = () => (HOMES ? HOMES.KEYS.slice() : []);
     function startOptions() {
       const m = core.model(); const out = [['house', L('Whole house (Screen)', 'Hele huis (Screen)')]]; const seen = {};
       screenRooms(m).forEach(({ r, label }) => { seen[r.id] = 1; out.push(['room:' + r.id, label]); });
       m.rooms.filter((r) => !seen[r.id] && r.id !== '_none').forEach((r) => out.push(['room:' + r.id, r.name]));
+      if (window.ComfortHomes) HOMES_KEYS().reverse().forEach(([k, nm]) => out.splice(1, 0, ['home:' + k, 'Home Screen: ' + nm()]));
       if (window.ComfortApple) out.splice(1, 0, ['apple', L('Apple Home view', 'Apple Home-weergave')]);
       if (window.ComfortWoning) out.splice(1, 0, ['woning', L('Home – nicer version of Woning', 'Woning (mooie versie van je HA-dashboard)')]);
       PAGES.filter((p) => p[0] !== 'screen').forEach(([id, , lbl]) => out.push([id, lbl()]));
@@ -40,6 +42,7 @@
     // season for the Screen animations: setting wallScene = auto | winter | spring | summer | autumn | off
     function seasonKey() { const v = settings.wallScene || 'auto'; if (v !== 'auto') return v; const m = new Date().getMonth(); return m === 11 || m <= 1 ? 'winter' : m <= 4 ? 'spring' : m <= 7 ? 'summer' : 'autumn'; }
     let SOUNDS = null; // speakers + Sounds tab (sounds.js)
+    let HOMES = null; // personal Home Screens per room (homes.js)
     let APPLE = null; // Apple Home style view (apple.js)
     let WONING = null; // nicer version of the HA dashboard "Woning" (woning.js) – homepage only
 
@@ -103,7 +106,7 @@
     const wName = (c) => (nl() ? WNL[c] : WEN[c]) || cap(c);
     function rail() {
       const cur = W.page;
-      return `<nav class="w-rail" data-k="w-rail" aria-label="Dashboard"><button class="w-logo${W.page === 'woning' ? ' on' : ''}" data-wact="home-start" aria-label="${L('Homepage', 'Homepage')}"><i></i></button>${APPLE && settings.wallTheme === 'apple' ? `<button class="w-nav${cur === 'apple' ? ' on' : ''}" data-wact="page" data-v="apple" data-k="wn-apple" aria-label="Home">${ic('home')}<span>Home</span></button>` : ''}${PAGES.map(([id, icon, lbl]) => `<button class="w-nav${cur === id ? ' on' : ''}" data-wact="page" data-v="${id}" data-k="wn-${id}" aria-label="${esc(lbl())}" ${cur === id ? 'aria-current="page"' : ''}>${ic(icon)}<span>${esc(lbl())}</span></button>`).join('')}
+      return `<nav class="w-rail" data-k="w-rail" aria-label="Dashboard"><button class="w-logo${W.page === 'woning' ? ' on' : ''}" data-wact="home-start" aria-label="${L('Homepage', 'Homepage')}"><i></i></button>${APPLE && (settings.wallTheme === 'apple' || settings.wallTheme === 'g3d') ? `<button class="w-nav${cur === 'apple' ? ' on' : ''}" data-wact="page" data-v="apple" data-k="wn-apple" aria-label="Home">${ic('home')}<span>Home</span></button>` : ''}${PAGES.map(([id, icon, lbl]) => `<button class="w-nav${cur === id ? ' on' : ''}" data-wact="page" data-v="${id}" data-k="wn-${id}" aria-label="${esc(lbl())}" ${cur === id ? 'aria-current="page"' : ''}>${ic(icon)}<span>${esc(lbl())}</span></button>`).join('')}
 <div class="w-rail-sp"></div>${SOUNDS ? `<button class="w-nav${cur === 'sounds' ? ' on' : ''}" data-wact="page" data-v="sounds" data-k="wn-sounds" aria-label="Sounds">${ic('speaker')}<span>Sounds</span></button>` : ''}<button class="w-nav${cur === 'settings' ? ' on' : ''}" data-wact="page" data-v="settings" data-k="wn-settings" aria-label="${L('Settings', 'Instellingen')}">${ic('settings')}<span>${L('Settings', 'Instellingen')}</span></button></nav>`;
     }
     function tile(e, big) {
@@ -157,7 +160,8 @@ ${(f & 8) || !f ? chips(L('Fan', 'Ventilator'), 'fan', a.fan_modes, a.fan_mode, 
       return `<div class="w-dial d-${k}"><svg viewBox="0 0 180 180" aria-hidden="true"><circle class="d-bg" cx="90" cy="90" r="70" style="stroke-dasharray:${arc.toFixed(1)} ${C.toFixed(1)}" transform="rotate(135 90 90)"></circle><circle class="d-fg" cx="90" cy="90" r="70" style="stroke-dasharray:${(arc * p).toFixed(1)} ${C.toFixed(1)}" transform="rotate(135 90 90)"></circle>${cp == null ? '' : `<circle class="d-now" cx="${(90 + 70 * Math.cos(ang)).toFixed(1)}" cy="${(90 + 70 * Math.sin(ang)).toFixed(1)}" r="6"></circle>`}</svg>
 <div class="d-c"><div class="w-tv"><span class="w-lbl">${L('Target', 'Doel')}</span><span class="num">${T(tgt)}</span></div><div class="w-room"><span class="w-lbl">${L('Room', 'Kamer')}</span><span class="d-r num">${T(cur)}</span></div></div></div>`;
     }
-    function statusPanel(m) {
+    function statusPanel(m) { return panel(L('Status', 'Status'), statusBody(m), 'w-status'); }
+    function statusBody(m) {
       const ht = core.houseTemp(); const out = core.outsideTemp(); const h = humAvg(m);
       const bins = importantBins(m); const openB = bins.filter((e) => S.states[e] && S.states[e].state === 'on');
       const pw = powerSensors(); const total = pw.reduce((a, b) => a + b.w, 0);
@@ -171,7 +175,7 @@ ${(f & 8) || !f ? chips(L('Fan', 'Ventilator'), 'fan', a.fan_modes, a.fan_mode, 
       if (pw.length) b += row('bolt', L('Power now', 'Verbruik nu'), fmtW(total), 'hl');
       // 1.12: the "unavailable" count is no longer shown here (the devices themselves are untouched; see Info → Unavailable)
       if (openB.length) b += `<div class="w-alerts">${openB.slice(0, 4).map((e) => `<span>${ic('window')}${esc(core.nameOf(e))}</span>`).join('')}</div>`;
-      return panel(L('Status', 'Status'), b, 'w-status');
+      return b;
     }
     function quick(m) {
       const scenes = m.controls.filter((e) => m.kind[e] === 'scene').slice(0, 2);
@@ -184,6 +188,12 @@ ${scenes.map((e) => `<button class="w-q" data-act="run" data-eid="${esc(e)}">${i
     }
 
     /* ------------ pages ------------ */
+    function roomCards(m) {
+      m = m || core.model(); const rooms = m.rooms.filter((r) => r.id !== '_none' && (r.devs.length || r.temps.length));
+      const rcard = (r) => { const tv = core.tempOf(core.mainTemp(r)); const hum = core.roomHum(r); const rl = r.devs.filter((e) => m.kind[e] === 'light'); const on = rl.filter((e) => core.isOn(e, S.states[e])).length; const cl = r.devs.filter((e) => m.kind[e] === 'climate' && core.isOn(e, S.states[e]));
+        return `<button class="w-rc${on ? ' lit' : ''}" data-wact="screen-room" data-v="${esc(r.id)}" data-k="wrc-${esc(r.id)}" style="--tc:${core.tColor(tv)}"><span class="w-rc-n">${esc(r.name)}</span><span class="w-rc-t num">${tv == null ? '–' : T(tv)}</span><span class="w-rc-s">${hum != null ? `${ic('drop')}${Math.round(hum)}%` : ''}${rl.length ? `<em>${ic('light')}${on}/${rl.length}</em>` : ''}${cl.length ? `<em class="ac">${ic('climate')}</em>` : ''}</span></button>`; };
+      return `<div class="w-rcs">${rooms.map(rcard).join('')}</div>`;
+    }
     // home screen: greeting + summary, quick actions, rooms at a glance, climate, favourites, up next, now playing, status
     function pHome(m) {
       const acs = core.acList(m); const ht = core.houseTemp(); const now = new Date(); const h = now.getHours();
@@ -196,9 +206,7 @@ ${scenes.map((e) => `<button class="w-q" data-act="run" data-eid="${esc(e)}">${i
 <div class="w-hcs">${chip('light', L('Lights', 'Lampen'), 'data-wact="page" data-v="lights"', lOn ? 'on' : '')}${acs.length ? chip('climate', L('Climate', 'Klimaat'), 'data-wact="page" data-v="climate"', acOn ? 'on' : '') : ''}${SOUNDS ? chip('speaker', np.length ? (np[0].title || 'Sounds') : 'Sounds', 'data-wact="page" data-v="sounds"', np.length ? 'on' : '') : ''}${chip('grid', L('Rooms', 'Kamers'), 'data-wact="page" data-v="screen"')}</div></div></section>`;
       // rooms at a glance
       const rooms = m.rooms.filter((r) => r.id !== '_none' && (r.devs.length || r.temps.length));
-      const rcard = (r) => { const tv = core.tempOf(core.mainTemp(r)); const hum = core.roomHum(r); const rl = r.devs.filter((e) => m.kind[e] === 'light'); const on = rl.filter((e) => core.isOn(e, S.states[e])).length; const cl = r.devs.filter((e) => m.kind[e] === 'climate' && core.isOn(e, S.states[e]));
-        return `<button class="w-rc${on ? ' lit' : ''}" data-wact="screen-room" data-v="${esc(r.id)}" data-k="wrc-${esc(r.id)}" style="--tc:${core.tColor(tv)}"><span class="w-rc-n">${esc(r.name)}</span><span class="w-rc-t num">${tv == null ? '–' : T(tv)}</span><span class="w-rc-s">${hum != null ? `${ic('drop')}${Math.round(hum)}%` : ''}${rl.length ? `<em>${ic('light')}${on}/${rl.length}</em>` : ''}${cl.length ? `<em class="ac">${ic('climate')}</em>` : ''}</span></button>`; };
-      const roomsP = rooms.length ? panel(L('Rooms', 'Kamers'), `<div class="w-rcs">${rooms.map(rcard).join('')}</div>`, 'w-rmsum') : '';
+      const roomsP = rooms.length ? panel(L('Rooms', 'Kamers'), roomCards(m), 'w-rmsum') : '';
       const heroClim = acs.length ? `<div class="w-climhero"><div class="w-ch-l"><span class="w-lbl">${L('House', 'Huis')}</span>${tempBig(ht.v)}<span class="w-sub">${esc(ht.label || '')}</span></div><div class="w-acs">${acs.map((e) => acCard(e, true)).join('')}</div></div>` : '';
       const keys = keyDevices(m);
       let main = roomsP;
@@ -263,7 +271,9 @@ ${scenes.map((e) => `<button class="w-q" data-act="run" data-eid="${esc(e)}">${i
 <div class="w-oscs"><span class="w-dot"></span><b>${esc(lbl)}</b>${st0.next && st0.next > Date.now() ? `<span>${L('Next allowed', 'Volgende toegestaan')}: ${String(st0.next.getHours()).padStart(2, '0')}:${String(st0.next.getMinutes()).padStart(2, '0')}</span>` : ''}</div>
 <div class="w-oscg"><span>${L('Start', 'Start')} <b>${OSC.start}°</b></span><span>${L('Target', 'Doel')} <b>${OSC.target}°</b></span><span>Stop <b>${OSC.stop}°</b></span><span>Max <b>${OSC.maxMin} min</b></span></div></section>`;
       }
-      out += `<div class="w-alist">${all.filter((e) => e !== osc).map((e) => { const s = S.states[e]; const on = s.state === 'on'; return `<div class="w-auto${on ? ' on' : ''}" data-k="wa-${esc(e)}"><span class="w-dot"></span><div class="w-at"><b>${esc(s.attributes.friendly_name || e)}</b><span>${on ? L('Active', 'Actief') : L('Disabled', 'Uitgeschakeld')}${s.attributes.last_triggered ? ' · ' + esc(ago(s.attributes.last_triggered)) : ''}</span></div><button class="w-tg${on ? ' on' : ''}" data-act="auto-toggle" data-eid="${esc(e)}" role="switch" aria-checked="${on}" aria-label="${esc(s.attributes.friendly_name || e)}" ${core.avail(s) ? '' : 'disabled'}><i></i></button></div>`; }).join('') || `<p class="w-empty">${L('No automations.', 'Geen automatiseringen.')}</p>`}</div>`;
+      const XS = core.xs && core.xs(); const xsE = XS && XS.autoEnt();
+      if (XS) out += XS.cardHTML('w-panel');
+      out += `<div class="w-alist">${all.filter((e) => e !== osc && e !== xsE).map((e) => { const s = S.states[e]; const on = s.state === 'on'; return `<div class="w-auto${on ? ' on' : ''}" data-k="wa-${esc(e)}"><span class="w-dot"></span><div class="w-at"><b>${esc(s.attributes.friendly_name || e)}</b><span>${on ? L('Active', 'Actief') : L('Disabled', 'Uitgeschakeld')}${s.attributes.last_triggered ? ' · ' + esc(ago(s.attributes.last_triggered)) : ''}</span></div><button class="w-tg${on ? ' on' : ''}" data-act="auto-toggle" data-eid="${esc(e)}" role="switch" aria-checked="${on}" aria-label="${esc(s.attributes.friendly_name || e)}" ${core.avail(s) ? '' : 'disabled'}><i></i></button></div>`; }).join('') || `<p class="w-empty">${L('No automations.', 'Geen automatiseringen.')}</p>`}</div>`;
       return out;
     }
     /* ------------ SCREEN (wall dashboard for the acoustic wood wall) ------------ */
@@ -350,7 +360,7 @@ ${hs.length ? `<div class="s-heaters">${hs.map(heaterCard).join('')}</div>` : `<
       const st = `<div class="w-pagebar"><h1>${L('Settings', 'Instellingen')}</h1></div>
 <section class="w-panel" data-k="w-wallset"><div class="w-ph"><h2>${L('Wall panel', 'Muurpaneel')}</h2></div>
 ${sel('wallStart', startValue(), startOptions(), L('Homepage', 'Homepage'))}
-${sel('wallTheme', ['dark', 'light', 'apple'].indexOf(settings.wallTheme) >= 0 ? settings.wallTheme : 'auto', [['apple', 'Apple Home'], ['auto', L(`Day & night (light ${settings.dayStart || '07:00'}–${settings.nightStart || '20:00'})`, `Dag en nacht (licht ${settings.dayStart || '07:00'}–${settings.nightStart || '20:00'})`)], ['light', L('Always light & warm', 'Altijd licht en warm')], ['dark', L('Always dark', 'Altijd donker')]], L('Theme', 'Thema'))}
+${sel('wallTheme', ['dark', 'light', 'apple', 'g3d'].indexOf(settings.wallTheme) >= 0 ? settings.wallTheme : 'auto', [['g3d', 'Apple Dark Green 3D'], ['apple', 'Apple Home'], ['auto', L(`Day & night (light ${settings.dayStart || '07:00'}–${settings.nightStart || '20:00'})`, `Dag en nacht (licht ${settings.dayStart || '07:00'}–${settings.nightStart || '20:00'})`)], ['light', L('Always light & warm', 'Altijd licht en warm')], ['dark', L('Always dark', 'Altijd donker')]], L('Theme', 'Thema'))}
 ${settings.wallTheme === 'apple' ? sel('wallPaper', settings.wallPaper || 'warm', [['warm', L('Warm sunset', 'Warme zonsondergang')], ['blue', L('Blue', 'Blauw')], ['green', L('Green', 'Groen')], ['night', L('Night', 'Nacht')]], L('Wallpaper', 'Achtergrond')) : ''}
 ${sel('wallFull', settings.wallFull === 'off' ? 'off' : 'on', [['on', L('On (tap once after start)', 'Aan (na het starten één keer tikken)')], ['off', L('Off', 'Uit')]], L('Full screen', 'Volledig scherm'))}
 ${sel('wallDim', settings.wallDim === 'off' || settings.wallDim === 'dim' ? settings.wallDim : 'on', [['on', L('Dim after 30 s, black after 4 min', 'Dimmen na 30 s, zwart na 4 min')], ['dim', L('Only dim after 30 s', 'Alleen dimmen na 30 s')], ['off', L('Never', 'Nooit')]], L('Screen on standby', 'Scherm op stand-by'))}
@@ -359,7 +369,7 @@ ${sel('wallSeason', settings.wallSeason === 'on' || settings.wallSeason === 'off
 <div class="w-setrow"><span>Device Layout</span><select data-set="layout" aria-label="Device Layout">${[['auto', L('Automatic', 'Automatisch')], ['iphone', 'iPhone'], ['ipad', 'iPad'], ['laptop', 'Laptop']].map(([v, l]) => `<option value="${v}" ${(settings.layout || 'auto') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
 ${ipadLike() && window.navigator.standalone !== true && settings.wallFull !== 'off' ? `<p class="w-note"><b>${L('Always full screen on this iPad:', 'Altijd volledig scherm op deze iPad:')}</b> ${L('in Safari tap Share → "Add to Home Screen" and open Comfort from that icon. (You log in once more there.)', 'tik in Safari op Delen → "Zet op beginscherm" en open Comfort voortaan via dat icoon. (Daar log je één keer opnieuw in.)')}</p>` : ''}
 <p class="w-note">${L('Homepage and these options are stored on this device. The screen dims softly after 30 seconds without touch and turns fully black after 4 minutes (the iPad brightness itself is not changed); one tap wakes it. After 3 minutes the panel returns to the homepage.', 'Homepage en deze opties worden op dit apparaat bewaard. Het scherm dimt zacht na 30 seconden zonder aanraking en wordt na 4 minuten helemaal zwart (de helderheid van de iPad zelf verandert niet); één tik maakt het weer normaal. Na 3 minuten gaat het paneel terug naar de homepage.')}</p></section>`;
-      return st + `<div class="w-embed">${core.pSettings()}</div>`;
+      return st + (HOMES ? HOMES.settingsHTML(startValue()) : '') + `<div class="w-embed">${core.pSettings()}</div>`;
     }
 
     /* ------------ rename + add device sheets (display names only, entity_id never changes) ------------ */
@@ -385,7 +395,7 @@ ${own ? `<div class="m-btns"><button class="btn" data-wact="ren-reset">${ic('ref
 <div class="w-alist2">${list.map((e) => { const on = mine.indexOf(e) >= 0; const rr = core.roomOfEid(e); return `<button class="w-arow${on ? ' on' : ''}" data-wact="add-tog" data-eid="${esc(e)}" data-k="wa2-${esc(e)}" aria-pressed="${on}"><span class="w-si">${ic(core.devIcon(e, S.states[e]))}</span><span class="w-sl">${esc(core.nameOf(e))}<small>${esc(e)}${rr ? ' · ' + esc(rr.name) : ''}</small></span><span class="w-ack">${ic(on ? 'ok' : 'plus')}</span></button>`; }).join('') || `<p class="w-empty" style="padding:12px 2px">${L('No other devices found.', 'Geen andere apparaten gevonden.')}</p>`}</div>
 <div class="m-btns"><button class="btn pri" data-act="close-sheet">${L('Done', 'Klaar')}</button></div></div></div>`;
     }
-    function sheet(name) { return name === '__wname' ? renameSheet() : name === '__wadd' ? addSheet() : name === '__wmood' && MOODS ? MOODS.sheetHTML() : ''; }
+    function sheet(name) { if (/^__whs/.test(name) && HOMES) return HOMES.sheet(name); return name === '__wname' ? renameSheet() : name === '__wadd' ? addSheet() : name === '__wmood' && MOODS ? MOODS.sheetHTML() : ''; }
 
     // theme: "auto" = light during the day, dark at night (uses the app's day/night times)
     const mins = (v) => { const p = String(v || '').split(':'); return (+p[0] || 0) * 60 + (+p[1] || 0); };
@@ -394,19 +404,20 @@ ${own ? `<div class="m-btns"><button class="btn" data-wact="ren-reset">${ic('ref
       if (!W.page) goStart();
       const m = core.model();
       const loading = !Object.keys(S.states).length;
-      const apple = settings.wallTheme === 'apple'; const hc = document.documentElement.classList;
-      hc.toggle('w-apple', apple); hc.toggle('w-light', !apple && !isDark());
+      const apple = settings.wallTheme === 'apple'; const g3d = settings.wallTheme === 'g3d'; const hc = document.documentElement.classList;
+      hc.toggle('w-apple', apple); hc.toggle('w-g3d', g3d); hc.toggle('w-light', !apple && !g3d && !isDark());
       ['warm', 'blue', 'green', 'night'].forEach((p) => hc.toggle('ap-' + p, apple && (settings.wallPaper || 'warm') === p));
       let body;
       if (W.page === 'settings') body = pSettingsWrap();
       else if (W.page === 'sounds' && SOUNDS && !loading) body = SOUNDS.pageHTML();
       else if (W.page === 'woning' && WONING && !loading) body = WONING.pageHTML();
       else if (W.page === 'apple' && APPLE && !loading) body = APPLE.pageHTML();
+      else if (W.page === 'custom' && HOMES && !loading) body = HOMES.pageHTML((W.sub && W.sub.key) || 'house');
       else if (loading) body = `<div class="w-load" data-k="w-load"><div class="w-ring"><i></i></div><p>${S.conn === 'idle' ? L('Log in to Home Assistant to start.', 'Log in bij Home Assistant om te beginnen.') : L('Connecting to Home Assistant…', 'Verbinden met Home Assistant…')}</p></div>`;
       else body = W.page === 'screen' ? pScreen(m) : W.page === 'calendar' ? (core.extra() ? core.extra().calendarHTML(true) : '') : W.page === 'lights' ? pLights(m) : W.page === 'climate' ? pClimate(m) : W.page === 'devices' ? pDevices(m) : W.page === 'sensors' ? pSensors(m) : W.page === 'autos' ? pAutos() : pHome(m);
       core.st('__clock');
       if (FX) setTimeout(FX.kick, 0);
-      return `<div class="page w-root${W.page === 'screen' ? ' w-warm' : ''}" data-k="w-root">${rail()}<div class="w-main">${topbar(m)}<div class="w-page w-pg-${esc(W.page)}" data-k="w-page-${esc(W.page)}${W.sub ? '-' + esc(W.sub.t + (W.sub.id || '')) : ''}">${body}</div></div></div>`;
+      return `<div class="page w-root${W.page === 'screen' ? ' w-warm' : ''}" data-k="w-root">${rail()}<div class="w-main">${topbar(m)}<div class="w-page w-pg-${esc(W.page)}" data-k="w-page-${esc(W.page)}${W.sub ? '-' + esc(W.sub.t + (W.sub.id || W.sub.key || '')) : ''}">${body}</div></div></div>`;
     }
 
     function go(page) {
@@ -450,6 +461,9 @@ ${own ? `<div class="m-btns"><button class="btn" data-wact="ren-reset">${ic('ref
         ra[W.addRoom] = cur; S.ud.roomAdd = ra; core.saveUD();
       }
       else if (/^sp-/.test(a) && SOUNDS) SOUNDS.onAct(a, el);
+      else if (a === 'hs-open' && HOMES) { W.page = 'custom'; W.sub = { t: 'home', key: el.dataset.v }; HOMES.startEdit(el.dataset.v); S.sheet = null; core.schedule(true); window.scrollTo(0, 0); }
+      else if (a === 'hs-home' && HOMES) { settings.wallStart = 'home:' + el.dataset.v; core.saveSettings(); core.toast(L('Homepage set', 'Homepage ingesteld') + ': ' + HOMES.labelOf(el.dataset.v), 'ok'); core.schedule(true); }
+      else if (/^hs-/.test(a) && HOMES) HOMES.onAct(a, el);
       else if (MOODS) MOODS.onAct(a, el);
     });
     const onWin = (ev) => {
@@ -457,6 +471,7 @@ ${own ? `<div class="m-btns"><button class="btn" data-wact="ren-reset">${ic('ref
       if (k === 'ren') { W.renVal = el.value; return; }
       if (k === 'add-q') { W.addQ = el.value; core.schedule(true); return; }
       if (/^sp-/.test(k) && SOUNDS) { SOUNDS.onInput(k, el, ev); return; }
+      if (/^hs-/.test(k) && HOMES) { HOMES.onInput(k, el); return; }
       if (MOODS) MOODS.onInput(k, el);
     };
     document.addEventListener('input', onWin); document.addEventListener('change', (ev) => { const el = ev.target; if (el.dataset && el.dataset.win && (el.type === 'checkbox' || el.type === 'range' || el.nodeName === 'SELECT')) onWin(ev); });
@@ -470,7 +485,9 @@ ${own ? `<div class="m-btns"><button class="btn" data-wact="ren-reset">${ic('ref
       fxEl = document.createElement('div'); fxEl.id = 'wfx'; fxEl.setAttribute('aria-hidden', 'true');
       let fx = '<div class="fx-lights">'; for (let i = 0; i < 18; i++) fx += `<i style="left:${(i * 5.6 + 1.5).toFixed(1)}%;-webkit-animation-delay:${(i % 5) * 0.7}s;animation-delay:${(i % 5) * 0.7}s"></i>`; fx += '</div>'; // snow and Santa are drawn by fx.js (animated canvas)
       fxEl.innerHTML = fx; document.body.appendChild(dimEl); document.body.appendChild(fxEl);
-      const wake = (ev) => { if (!dimmed) return; if (ev.cancelable) ev.preventDefault(); ev.stopPropagation(); W.lastTouch = Date.now(); setDim(false); };
+      dimEl.innerHTML = '<div class="wd-c"><b class="wd-t num"></b><span class="wd-d"></span><span class="wd-x"></span></div>'; // calm clock, stays faintly visible while dimmed
+      // waking up: normal brightness at once and always back to the homepage (never an old room page)
+      const wake = (ev) => { if (!dimmed) return; if (ev.cancelable) ev.preventDefault(); ev.stopPropagation(); W.lastTouch = Date.now(); setDim(false); S.sheet = null; goStart(); core.schedule(true); window.scrollTo(0, 0); };
       dimEl.addEventListener('touchstart', wake, { passive: false }); dimEl.addEventListener('mousedown', wake); dimEl.addEventListener('click', (ev) => { ev.preventDefault(); ev.stopPropagation(); });
     }
     // level 0 = normal, 1 = soft dim (after 30 s), 2 = fully black (after 4 min). One tap always wakes the screen.
@@ -478,9 +495,23 @@ ${own ? `<div class="m-btns"><button class="btn" data-wact="ren-reset">${ic('ref
       blk = !!(on && blk);
       if (blk !== black) { black = blk; if (dimEl && on) dimEl.className = blk ? 'on black' : 'on'; if (!blk && FX) FX.kick(); }
       if (on === dimmed) return; dimmed = on; dimSince = on ? Date.now() : 0;
+      document.documentElement.classList.toggle('w-dimmed', on); // pauses decorative CSS animations (energy, calm)
+      if (on) dimClock();
       if (!dimEl) return;
       if (on) dimEl.className = black ? 'on black' : 'on'; else { dimEl.className = 'waking'; setTimeout(() => { if (!dimmed && dimEl) dimEl.className = ''; }, 450); }
     }
+    function dimClock() {
+      if (!dimEl) return; const n = new Date(); const t = dimEl.querySelector('.wd-t'); if (!t) return;
+      t.textContent = String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0');
+      dimEl.querySelector('.wd-d').textContent = n.toLocaleDateString(nl() ? 'nl-NL' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+      const ht = core.houseTemp(); const out = core.outsideTemp ? core.outsideTemp() : null;
+      dimEl.querySelector('.wd-x').textContent = [ht && ht.v != null ? L('Inside', 'Binnen') + ' ' + T(ht.v) : '', out && out.v != null ? L('Outside', 'Buiten') + ' ' + T(out.v) : ''].filter(Boolean).join('   ·   ');
+    }
+    // active control never dims: a finger on the screen keeps it awake, an open control sheet gets 90 s instead of 30 s
+    W.down = false;
+    ['touchstart', 'mousedown'].forEach((t) => document.addEventListener(t, () => { W.down = true; }, { passive: true }));
+    ['touchend', 'touchcancel', 'mouseup'].forEach((t) => document.addEventListener(t, () => { W.down = false; W.lastTouch = Date.now(); }, { passive: true }));
+    ['keydown', 'wheel'].forEach((t) => document.addEventListener(t, () => { W.lastTouch = Date.now(); }, { passive: true }));
     function season() {
       const v = settings.wallSeason || 'auto'; if (v === 'off') return false; if (v === 'on' || settings.deco === 'xmas') return true;
       const d = new Date(); return d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 6);
@@ -490,8 +521,10 @@ ${own ? `<div class="m-btns"><button class="btn" data-wact="ren-reset">${ic('ref
       const on = active(); if (on) layers();
       const html = document.documentElement;
       if (!on) { setDim(false); html.classList.remove('w-season'); html.classList.remove('w-season-own'); return; }
-      const idle = Date.now() - W.lastTouch;
-      setDim(settings.wallDim !== 'off' && idle > 30000, settings.wallDim !== 'dim' && idle > 240000);
+      if (W.down) W.lastTouch = Date.now(); // a finger is still on the screen (e.g. holding a slider)
+      const idle = Date.now() - W.lastTouch; const limit = S.sheet ? 90000 : 30000; // exactly 30 s; only real touches/keys reset it, never data updates
+      setDim(settings.wallDim !== 'off' && idle >= limit, settings.wallDim !== 'dim' && idle > 240000);
+      if (dimmed && !black && new Date().getSeconds() === 0) dimClock();
       const sea = season(); html.classList.toggle('w-season', sea); html.classList.toggle('w-season-own', sea && settings.deco !== 'xmas');
       // the sleigh flies now and then, only while nobody is using the panel (not constantly)
       if (FX) FX.standby(sea && idle > 30000);
@@ -523,6 +556,7 @@ ${own ? `<div class="m-btns"><button class="btn" data-wact="ren-reset">${ic('ref
     }, 5000);
 
     if (window.ComfortSounds) SOUNDS = window.ComfortSounds(core);
+    if (window.ComfortHomes) HOMES = window.ComfortHomes(Object.assign({}, core, { panel, tile: (e) => tile(e), acCard, heaterCard, screenRooms, keyDevices, statusBody, roomCards: () => roomCards(), moods: () => MOODS, sounds: () => SOUNDS, weatherIcon: (c) => WICON[String(c || '').replace(/-/g, ' ')] || 'sun', weatherName: (c) => wName(String(c || '').replace(/-/g, ' ')) }));
     if (window.ComfortApple) APPLE = window.ComfortApple(Object.assign({}, core, { favs: (m) => keyDevices(m), moods: () => MOODS, sounds: () => SOUNDS }));
     if (window.ComfortWoning) WONING = window.ComfortWoning(Object.assign({}, core, { panel, tile: (e) => tile(e), acCard, heaterCard, weatherIcon: (c) => WICON[String(c || '').replace(/-/g, ' ')] || 'sun', weatherName: (c) => wName(String(c || '').replace(/-/g, ' ')) }));
     if (window.ComfortMoods) MOODS = window.ComfortMoods(Object.assign({}, core, { panel, fx: () => FX }));

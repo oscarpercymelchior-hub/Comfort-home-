@@ -96,15 +96,15 @@
       remember(r.id, md.id); if (core.fx && core.fx()) core.fx().mood(r.id, md);
       core.toast(md.name + ' ✓', 'ok'); core.schedule(true);
     }
-    function sectionHTML(r) {
+    function sectionHTML(r, bodyOnly) {
       const ls = roomLights(r);
-      if (!ls.length) return core.panel(L('Moods', 'Moods'), `<p class="w-empty" style="padding:8px 2px">${L('No lights in this room yet. Add lights with "Add device".', 'Nog geen lampen in deze kamer. Voeg lampen toe met "Apparaat toevoegen".')}</p>`, 'm-sec');
+      if (!ls.length) return (bodyOnly ? (x) => x : (x) => core.panel(L('Moods', 'Moods'), x, 'm-sec'))(`<p class="w-empty" style="padding:8px 2px">${L('No lights in this room yet. Add lights with "Add device".', 'Nog geen lampen in deze kamer. Voeg lampen toe met "Apparaat toevoegen".')}</p>`, 'm-sec');
       const list = moodsOf(r); const last = (S.moodLast || {})[r.id];
       const body = `<div class="m-grid">${list.map((md) => { const running = ramp && ramp.room === r.id && ramp.id === md.id; const n = Object.keys(md.lights).filter((e) => md.lights[e].use && S.states[e]).length + devsOf(md).filter((e) => md.devs[e].use).length;
         return `<div class="m-card${last === md.id ? ' last' : ''}${running ? ' run' : ''} k-${esc(md.key || 'custom')}" data-k="m-${esc(r.id)}-${esc(md.id)}">${fxBits()}<button class="m-go" data-wact="mood-apply" data-room="${esc(r.id)}" data-v="${esc(md.id)}"><span class="m-ic">${ic(ICONS[md.key] || 'auto')}</span><b>${esc(md.name)}</b><span class="m-sub">${running ? L(`running ${Math.round(ramp.i / ramp.n * 100)}%`, `bezig ${Math.round(ramp.i / ramp.n * 100)}%`) : md.wake ? L(`${md.minutes || 10} min gradual`, `${md.minutes || 10} min geleidelijk`) : md.sound && md.sound.url ? (n === 1 ? L('1 light', '1 lamp') : L(`${n} lights`, `${n} lampen`)) + ' · ♪' : (n === 1 ? L('1 light', '1 lamp') : L(`${n} lights`, `${n} lampen`))}</span></button>
 <button class="m-edit" data-wact="mood-edit" data-room="${esc(r.id)}" data-v="${esc(md.id)}" aria-label="${L('Edit mood', 'Mood aanpassen')}">${ic('pencil')}</button>${running ? `<button class="m-stop" data-wact="mood-stop">${L('Stop', 'Stop')}</button>` : ''}</div>`; }).join('')}
 <button class="m-card m-new" data-wact="mood-new" data-room="${esc(r.id)}">${ic('plus')}<b>${L('New mood', 'Nieuwe mood')}</b></button></div>`;
-      return core.panel('Moods', body, 'm-sec');
+      return bodyOnly ? body : core.panel('Moods', body, 'm-sec');
     }
     /* ---------- editor ---------- */
     let E = null; // { room, md (copy), isNew }

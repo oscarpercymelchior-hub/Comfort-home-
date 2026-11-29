@@ -1,7 +1,7 @@
 /* Comfort Home — a calm smart-home app for Home Assistant. */
 (function () {
   'use strict';
-  const VERSION = '1.17.0';
+  const VERSION = '1.19.0';
   const $ = (s, r) => (r || document).querySelector(s);
   const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ESC[c]);
@@ -116,7 +116,7 @@
     hist: {}, spark: {}, pending: {}, draft: {}, sheet: null, q: '', cat: 'all', revealToken: false, testing: false
   };
   let C = null;            // active connection
-  let WALL = null;         // iPad wall-panel layout (wall.js), created at boot
+  let WALL = null; let XS = null;         // iPad wall-panel layout (wall.js), created at boot
   let EXTRA = null;        // decorations + calendar + auto-update for iPad/laptop (extra.js)
   /* which layout is showing now: 'ipad' (wall panel), 'laptop' or 'iphone' (Settings → Device Layout; Automatic follows the screen) */
   function effLayout() {
@@ -255,7 +255,7 @@
   async function onReady(c) {
     if (c !== C) return;
     S.everConnected = true; S.haVersion = c.haVersion || '';
-    c.send({ type: 'auth/current_user' }).then((u) => { S.userName = u && u.name; schedule(true); }).catch(() => { /* optional */ });
+    c.send({ type: 'auth/current_user' }).then((u) => { S.userName = u && u.name; S.userId = u && u.id; schedule(true); }).catch(() => { /* optional */ });
     loadUD(c);
     try {
       const first = !c._subscribed; c._subscribed = true;
@@ -1672,10 +1672,11 @@ ${EMBED ? `<button class="btn" style="width:100%;margin-top:12px" data-act="go-p
     if (all.some((e) => S.states[e].attributes.id != null && !S.autoCfg[String(S.states[e].attributes.id)])) setTimeout(() => loadAutos(false), 0);
     all.forEach((e) => used.add(e));
     const osc = oscEnt();
-    const list = all.filter((e) => e !== osc);
+    const xsE = XS && XS.autoEnt(); const list = all.filter((e) => e !== osc && e !== xsE);
     const act = all.filter((e) => S.states[e].state === 'on').length;
     out += `<div class="astats" data-k="astats"><div class="as on"><b class="num">${act}</b><span>${tl('Active', 'Actief')}</span></div><div class="as off"><b class="num">${all.length - act}</b><span>${tl('Disabled', 'Uitgeschakeld')}</span></div><div class="as tot"><b class="num">${all.length}</b><span>${tl('Total', 'Totaal')}</span></div></div>`;
     out += `<div class="sec" data-k="osc-sec"><div class="sec-h"><h2>${tl('Climate automation', 'Klimaatautomatisering')}</h2></div>${oscCard()}</div>`;
+    if (XS) out += `<div class="sec" data-k="xs-sec"><div class="sec-h"><h2>${tl('Schedules', 'Tijdschema\'s')}</h2></div>${XS.cardHTML('card xs-card')}</div>`;
     const q = S.aq.trim().toLowerCase();
     let shown = list.filter((e) => (S.af === 'all' || (S.af === 'on' ? S.states[e].state === 'on' : S.states[e].state !== 'on')));
     if (q) shown = shown.filter((e) => { const c = S.autoCfg[String(S.states[e].attributes.id)] || {}; return (nameOf(e) + ' ' + (c.description || '')).toLowerCase().includes(q); });
@@ -1883,6 +1884,7 @@ ${CONTROL_KINDS.has(k) ? `<button class="star${fav ? ' fav' : ''}" data-act="fav
       case 'osc-save': oscSave(); break;
       case 'osc-remove': oscRemove(); break;
       case 'osc-toggle': oscToggle(); break;
+      case 'xs-install': case 'xs-day': case 'xs-toggle': case 'xs-now': case 'xs-pick': case 'xs-rm': if (XS) XS.onAct(act, el); break;
       case 'afilter': S.af = el.dataset.v; schedule(true); break;
       case 'aopen': S.aopen[eid] = !S.aopen[eid]; schedule(true); break;
       case 'ac-pick': { const cur = acList(model()); const i = cur.indexOf(eid); if (i >= 0) cur.splice(i, 1); else cur.push(eid); settings.acList = cur; saveSettings(); schedule(true); break; }
@@ -1959,6 +1961,7 @@ ${CONTROL_KINDS.has(k) ? `<button class="star${fav ? ' fav' : ''}" data-act="fav
   });
   document.addEventListener('change', (e) => {
     const el = e.target;
+    if (el.dataset && (el.dataset.xs || el.dataset.xsAdd) && XS) { XS.onInput(el); return; }
     if (el.dataset && el.dataset.set) { const key = el.dataset.set; settings[key] = el.type === 'checkbox' ? el.checked : el.value; saveSettings(); schedule(true); return; }
     const k = el.dataset && el.dataset.in; if (!k || el.type !== 'range') return;
     const eid = el.dataset.eid; const s = S.states[eid]; if (!s) return; const v = +el.value; const a = s.attributes;
@@ -2026,7 +2029,7 @@ ${CONTROL_KINDS.has(k) ? `<button class="star${fav ? ' fav' : ''}" data-act="fav
       S, settings, t, ic, esc, model: () => model(), st, nameOf, roomNameOf, avail, isOn, stateText, devIcon, houseTemp, outsideTemp, acList,
       tColor, shortRoom, mainTemp, tempOf, roomHum, roomOfEid, HVAC, ACTION, pSettings, oscEnt, oscStatus, OSC, toast, svc, climatePower,
       schedule: (f) => schedule(f), isAC, isOutside, isJunkT, extra: () => EXTRA, saveUD, command, canSend,
-      openSheet, closeSheet, baseNameOf, saveSettings, ws: (m, t) => (C && C.authed ? C.send(m, t) : Promise.reject(new Error('offline')))
+      openSheet, closeSheet, baseNameOf, saveSettings, xs: () => XS, ws: (m, t) => (C && C.authed ? C.send(m, t) : Promise.reject(new Error('offline')))
     });
   }
   function makeExtra() {
@@ -2035,6 +2038,7 @@ ${CONTROL_KINDS.has(k) ? `<button class="star${fav ? ' fav' : ''}" data-act="fav
   }
 
   /* ---------------- boot ---------------- */
+  XS = window.ComfortSchedule ? window.ComfortSchedule({ S, settings, ic, esc, api, svc, toast, schedule: (f) => schedule(f), canSend, nameOf, isOn, devIcon, roomNameOf, model }) : null;
   EXTRA = makeExtra();
   WALL = makeWall();
   S.route = parseRoute();
