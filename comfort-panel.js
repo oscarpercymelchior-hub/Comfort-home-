@@ -1,4 +1,4 @@
-/* Comfort Home 1.19.1 — runs on top of Home Assistant at /comfort-home. Does nothing on any other page. */
+/* Comfort Home 1.20.0 — runs on top of Home Assistant at /comfort-home. Does nothing on any other page. */
 (function () {
   // Opened from the iPhone home-screen icon but Home Assistant sent us to its own start page after login? Go to Comfort.
   var leave = false; try { leave = !!sessionStorage.getItem('comfortLeave'); } catch (e) { /* */ }
@@ -7,7 +7,7 @@
   window.__comfortLoaded = true;
   // Always run the newest version. Phones and tablets can keep an old copy of this file for a long time, so ask GitHub
   // (never cached) which version is current; if this copy is older, load the new file instead of starting.
-  var ME = "1.19.1", BASE = window.__COMFORT_BASE || 'https://oscarpercymelchior-hub.github.io/Comfort-home-/';
+  var ME = "1.20.0", BASE = window.__COMFORT_BASE || 'https://oscarpercymelchior-hub.github.io/Comfort-home-/';
   if (!window.__comfortFresh) {
     window.__comfortFresh = 1;
     var started = false; var start = function () { if (!started) { started = true; boot(); } };
@@ -707,25 +707,47 @@ ${own ? `<div class="m-btns"><button class="btn" data-wact="ren-reset">${ic('ref
     function zreq(method, url, body) {
       return new Promise((ok, bad) => { const x = new XMLHttpRequest(); x.open(method, url, true); x.timeout = 12000;
         if (body) x.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
-        x.onload = () => { if (x.status >= 200 && x.status < 300) { try { ok(JSON.parse(x.responseText)); } catch (e) { bad(new Error('bad response')); } } else bad(new Error(x.status === 401 || x.status === 403 ? L('Zermelo refused the code/token', 'Zermelo weigerde de code/token') : 'HTTP ' + x.status)); };
-        x.onerror = () => bad(new Error(L('Zermelo not reachable from this device', 'Zermelo niet bereikbaar vanaf dit apparaat'))); x.ontimeout = () => bad(new Error('timeout')); x.send(body || null); });
+        x.onload = () => { if (x.status >= 200 && x.status < 300) { try { ok(JSON.parse(x.responseText)); } catch (e) { bad(new Error('bad response')); } } else bad(new Error(x.status === 401 || x.status === 403 ? L('Zermelo refused the code/token', 'Zermelo weigerde de code/token') + ' (' + x.status + ')' : 'HTTP ' + x.status)); };
+        x.onerror = () => { const er = new Error(L('Zermelo not reachable from this device', 'Zermelo niet bereikbaar vanaf dit apparaat')); er.offline = true; bad(er); }; x.ontimeout = () => bad(new Error('timeout')); x.send(body || null); });
     }
     function zconnect(school, code) {
       school = String(school || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\.zportal\.nl.*$/, ''); code = String(code || '').replace(/\s+/g, '');
       if (!/^[a-z0-9-]{2,40}$/.test(school)) { ZM.err = L('Fill in the school name as in the Zermelo address (e.g. "myschool" from myschool.zportal.nl).', 'Vul de schoolnaam in zoals in het Zermelo-adres (bijv. "mijnschool" uit mijnschool.zportal.nl).'); core.schedule(true); return; }
-      if (!/^[0-9a-z]{6,40}$/i.test(code)) { ZM.err = L('Fill in the code from Zermelo (Koppelingen → Koppel App).', 'Vul de koppelcode uit Zermelo in (Koppelingen → Koppel App).'); core.schedule(true); return; }
+      if (!/^[0-9a-z]{6,64}$/i.test(code)) { ZM.err = L('Fill in the code from Zermelo (Koppelingen → Koppel App).', 'Vul de koppelcode uit Zermelo in (Koppelingen → Koppel App).'); core.schedule(true); return; }
       ZM.busy = true; ZM.err = ''; core.schedule(true);
-      zreq('POST', 'https://' + school + '.zportal.nl/api/v3/oauth/token', 'grant_type=authorization_code&code=' + encodeURIComponent(code))
-        .then((r) => { if (!r.access_token) throw new Error('no token'); localStorage.setItem(zkey(), JSON.stringify({ school, token: r.access_token })); ZM.busy = false; CAL.cache = {}; core.toast(L('School timetable connected', 'Schoolrooster gekoppeld'), 'ok'); core.schedule(true); })
-        .catch((e) => { ZM.busy = false; ZM.err = e.message; core.schedule(true); });
+      const base = 'https://' + school + '.zportal.nl/api/v3/';
+      const done = (token) => { localStorage.setItem(zkey(), JSON.stringify({ school, token })); ZM.busy = false; ZM.err = ''; CAL.cache = {}; core.toast(L('School timetable connected', 'Schoolrooster gekoppeld'), 'ok'); core.schedule(true); };
+      // 1.19.1: the portal gives either a one-time koppelcode (Koppel App) or, via "Koppel externe applicatie", a ready token.
+      // First exchange it as a koppelcode; if Zermelo refuses that, check whether what was pasted is already a valid token.
+      const asToken = () => zreq('GET', base + 'users/~me?fields=code&access_token=' + encodeURIComponent(code)).then(() => done(code));
+      zreq('POST', base + 'oauth/token', 'grant_type=authorization_code&code=' + encodeURIComponent(code))
+        .then((r) => { if (!r.access_token) throw new Error('no token'); done(r.access_token); })
+        .catch((e1) => asToken().catch((e2) => { ZM.busy = false;
+          ZM.err = e2.offline || e1.offline ? e1.message : L('Zermelo refused this code. A koppelcode works only once and only for a few minutes: make a new one (Koppelingen → Koppel App or Koppel externe applicatie) and paste it straight away.', 'Zermelo weigert deze code. Een koppelcode werkt maar één keer en maar een paar minuten: maak een nieuwe (Koppelingen → Koppel App of Koppel externe applicatie) en plak hem meteen.') + ' (' + e1.message + ')';
+          core.schedule(true); }));
     }
     function zfetch(a, b) {
-      const z = zget(); if (!z) return Promise.resolve([]);
-      const url = 'https://' + z.school + '.zportal.nl/api/v3/appointments?user=~me&valid=true&start=' + Math.floor(a / 1000) + '&end=' + Math.floor(b / 1000) + '&fields=start,end,subjects,locations,teachers,cancelled,changeDescription,appointmentType,groups&access_token=' + encodeURIComponent(z.token);
-      return zreq('GET', url).then((r) => (((r || {}).response || {}).data || []).map((x) => {
+      a = +a; b = +b; const z = zget(); if (!z) return Promise.resolve([]);
+      const base = 'https://' + z.school + '.zportal.nl/api/v3/'; const tk = '&access_token=' + encodeURIComponent(z.token);
+      const toEv = (x) => {
         const subj = (x.subjects || []).join(', ').toUpperCase() || (x.appointmentType === 'activity' ? L('Activity', 'Activiteit') : L('Lesson', 'Les'));
         return { s: new Date(x.start * 1000), e: new Date(x.end * 1000), allDay: false, title: subj + (x.cancelled ? ' · ' + L('cancelled', 'vervalt') : ''), loc: [(x.locations || []).join(', '), (x.teachers || []).join(', ')].filter(Boolean).join(' · ') + (x.changeDescription ? ' · ' + x.changeDescription : ''), cal: 'zermelo', color: x.cancelled ? '#9ca3af' : '#e05a4f', school: true, cancelled: !!x.cancelled };
-      })).catch((e) => { ZM.err = e.message; return []; });
+      };
+      const inRange = (x) => x.start * 1000 < b && x.end * 1000 > a && x.appointmentType !== 'conflict';
+      // 1.19.1: many schools do not let students read /appointments through the API (403). The Zermelo app itself then
+      // uses the weekly "liveschedule" of the student, so fall back to that (one request per ISO week in the range).
+      const isoWeek = (d) => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const day = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - day); const y = t.getUTCFullYear(); const w = Math.ceil(((t - Date.UTC(y, 0, 1)) / 86400000 + 1) / 7); return y + (w < 10 ? '0' : '') + w; };
+      const live = () => zreq('GET', base + 'users/~me?fields=code' + tk).then((u) => {
+        const me = ((((u || {}).response || {}).data || [])[0] || {}).code; if (!me) throw new Error('no user code');
+        const weeks = []; for (let t = a; t < b + 7 * 86400000; t += 7 * 86400000) { const w = isoWeek(new Date(t)); if (weeks.indexOf(w) < 0 && t - 7 * 86400000 < b) weeks.push(w); }
+        return Promise.all(weeks.map((w) => zreq('GET', base + 'liveschedule?student=' + encodeURIComponent(me) + '&week=' + w + '&fields=start,end,subjects,locations,teachers,cancelled,changeDescription,appointmentType' + tk)
+          .then((r) => ((((r || {}).response || {}).data || [])[0] || {}).appointments || []))).then((lists) => lists.reduce((x, y) => x.concat(y), []));
+      });
+      const url = base + 'appointments?user=~me&valid=true&start=' + Math.floor(a / 1000) + '&end=' + Math.floor(b / 1000) + '&fields=start,end,subjects,locations,teachers,cancelled,changeDescription,appointmentType,groups' + tk;
+      return zreq('GET', url).then((r) => ((r || {}).response || {}).data || [])
+        .catch((e) => (e.offline ? Promise.reject(e) : live()))
+        .then((list) => { ZM.err = ''; return list.filter(inRange).map(toEv); })
+        .catch((e) => { ZM.err = (e.offline ? e.message : L('Could not read the timetable from Zermelo', 'Rooster ophalen bij Zermelo lukt niet') + ' (' + e.message + '). ' + L('Disconnect and connect again with a new code.', 'Ontkoppel en koppel opnieuw met een nieuwe code.')); return []; });
     }
     function fetchRange(a, b, key, cb) {
       const cals = calendars(); if ((!cals.length && !zget()) || CAL.loading[key]) return;
@@ -1833,7 +1855,7 @@ ${!installed ? `<button class="btn pri xs-install" data-act="xs-install" ${ok ? 
 /* Comfort Home — a calm smart-home app for Home Assistant. */
 (function () {
   'use strict';
-  const VERSION = '1.19.1';
+  const VERSION = '1.20.0';
   const $ = (s, r) => (r || document).querySelector(s);
   const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ESC[c]);
