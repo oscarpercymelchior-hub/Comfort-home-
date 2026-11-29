@@ -195,6 +195,9 @@
     setTimeout(checkUpdate, 15000); setInterval(checkUpdate, 20 * 60e3);
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(checkUpdate, 3000); });
 
-    return { applyDeco, decoSettingsHTML, calendarHTML, DECOS };
+    // next appointments/lessons for the home screen (same 30-day cache as the calendar)
+    function upcoming(n) { const today = startOfDay(new Date()); const upKey = 'up' + ymd(today); if (calendars().length || zget()) fetchRange(today, addDays(today, 30), upKey); return ((CAL.cache[upKey] && CAL.cache[upKey].ev) || []).filter((x) => x.e >= new Date()).slice(0, n || 3); }
+    const hasCal = () => !!(calendars().length || zget());
+    return { applyDeco, decoSettingsHTML, calendarHTML, DECOS, upcoming, hasCal };
   };
 })();

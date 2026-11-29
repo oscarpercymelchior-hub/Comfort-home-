@@ -133,7 +133,7 @@ ${c.mode === 'color' && cp.color ? `<div class="m-hues">${HUES.map((h) => `<butt
       if (dv.length) b += `<div class="m-lights">${dv.map((e) => { const c = md.devs[e]; const d = e.split('.')[0]; const once = d === 'scene' || d === 'script';
         return `<div class="m-l${c.use ? ' use' : ''}" data-k="md-${esc(e)}"><div class="m-lh"><label class="m-chk"><input type="checkbox" data-win="m-duse" data-eid="${esc(e)}" ${c.use ? 'checked' : ''}><span>${esc(core.nameOf(e))}<small class="m-from">${esc(core.roomNameOf(e) || e)}</small></span></label><button class="m-rm" data-wact="m-rm" data-eid="${esc(e)}" aria-label="${L('Remove', 'Verwijderen')}">${ic('x')}</button>
 ${c.use ? (once ? `<span class="m-once">${L('runs', 'start')}</span>` : `<div class="m-seg"><button class="${c.on !== false ? 'on' : ''}" data-wact="m-don" data-eid="${esc(e)}" data-v="1">${d === 'cover' ? L('Open', 'Open') : L('On', 'Aan')}</button><button class="${c.on === false ? 'on' : ''}" data-wact="m-don" data-eid="${esc(e)}" data-v="0">${d === 'cover' ? L('Close', 'Dicht') : L('Off', 'Uit')}</button></div>`) : ''}</div></div>`; }).join('')}</div>`;
-      if (SND && SND.speakers().length) { const so = md.sound || {}; const sts = SND.stations(); const opts = [['', L('No music', 'Geen muziek')], ['__stop', L('Stop the music', 'Muziek stoppen')]].concat((so.url && !sts.some((x) => x.id === so.id) ? [{ id: so.id, name: so.name }] : []).concat(sts).map((x) => [x.id, x.name]));
+      if (SND && SND.speakers().length) { const so = md.sound || {}; const sts = SND.stations(); const all = SND.mine().map((x) => ({ id: x.id, name: '♪ ' + x.name })).concat(sts); const opts = [['', L('No music', 'Geen muziek')], ['__stop', L('Stop the music', 'Muziek stoppen')]].concat((so.url && !all.some((x) => x.id === so.id) ? [{ id: so.id, name: so.name }] : []).concat(all).map((x) => [x.id, x.name]));
         b += `<div class="m-l m-snd${so.url || so.stop ? ' use' : ''}" data-k="m-snd"><div class="m-lh"><span class="m-chk">${ic('speaker')}<span style="margin-left:10px">${L('Music with this mood', 'Muziek bij deze mood')}</span></span></div>
 <label class="m-row"><span>${L('Station', 'Zender')}</span><select data-win="m-sst">${opts.map(([v, l]) => `<option value="${esc(v)}" ${(so.stop ? '__stop' : so.id || '') === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
 ${so.url || so.stop ? `<label class="m-row"><span>${L('Speaker', 'Speaker')}</span><select data-win="m-spl">${SND.speakers().map((e) => `<option value="${esc(e)}" ${so.player === e ? 'selected' : ''}>${esc(core.nameOf(e))}</option>`).join('')}</select></label>` : ''}
@@ -188,6 +188,6 @@ ${so.url ? `<label class="m-sl"><span>${L('Volume', 'Volume')} <b>${so.vol == nu
       return false;
     }
     function active(r) { const id = (S.moodLast || {})[r.id]; return id ? moodsOf(r).find((x) => x.id === id) || null : null; }
-    return { sectionHTML, sheetHTML, onAct, onInput, roomLights, running: () => ramp, active, sceneOf, useSounds: (x) => { SND = x; } };
+    return { sectionHTML, sheetHTML, onAct, onInput, roomLights, running: () => ramp, active, sceneOf, useSounds: (x) => { SND = x; }, list: (r) => moodsOf(r) };
   };
 })();

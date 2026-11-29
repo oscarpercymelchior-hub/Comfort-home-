@@ -58,6 +58,23 @@
     }
     function stations() { if (!SN.list) load(SN.cat); return SN.list || []; }
 
+    /* ---------- "My sounds": audio files in Home Assistant's own media library (Media → My media) ----------
+       Private to your Home Assistant (not on GitHub). New uploads appear here by themselves. */
+    const MY = { list: null, at: 0, busy: false, err: '' };
+    const AUDIO = /\.(mp3|m4a|aac|ogg|oga|wav|flac|opus)$/i;
+    const pretty = (t) => { const x = String(t || '').replace(AUDIO, '').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim(); return x ? x.charAt(0).toUpperCase() + x.slice(1) : t; };
+    function loadMine(force) {
+      if (MY.busy || !core.ws || S.conn !== 'connected' || (!force && MY.list && Date.now() - MY.at < 300e3)) return;
+      MY.busy = true; MY.at = Date.now();
+      const isAudio = (k) => k.can_play && (k.media_class === 'music' || k.media_class === 'audio' || /^audio\//.test(k.media_content_type || '') || AUDIO.test(k.title || '') || AUDIO.test(k.media_content_id || ''));
+      core.ws({ type: 'media_source/browse_media', media_content_id: 'media-source://media_source/local/.' }, 15000).then((r) => {
+        const kids = (r && r.children) || []; const files = kids.filter(isAudio); const dirs = kids.filter((k) => k.can_expand).slice(0, 8);
+        return Promise.all(dirs.map((d) => core.ws({ type: 'media_source/browse_media', media_content_id: d.media_content_id }, 15000).then((x) => ((x && x.children) || []).filter(isAudio).map((k) => Object.assign({ folder: d.title }, k))).catch(() => []))).then((more) => files.concat.apply(files, more));
+      }).then((list) => { MY.list = list.slice(0, 60).map((k) => ({ id: 'my:' + k.media_content_id, name: pretty(k.title), url: k.media_content_id, mine: true, folder: k.folder || '' })); MY.err = ''; MY.busy = false; core.schedule(true); })
+        .catch((e) => { MY.busy = false; MY.list = MY.list || []; MY.err = (e && e.message) || String(e); core.schedule(true); });
+    }
+    function mine() { loadMine(false); return MY.list || []; }
+
     /* ---------- actions ---------- */
     function playStation(st, e, vol) {
       e = e || player(); if (!e || !core.canSend()) return;
@@ -102,6 +119,7 @@
       return `<div class="sp-card${S.states[e] && S.states[e].state === 'playing' ? ' playing' : ''}" data-k="sp-${esc(e)}"><div class="sp-h"><span class="sp-ic">${ic('speaker')}<i class="sp-eq"><b></b><b></b><b></b></i></span><div class="sp-t"><b>${esc(core.nameOf(e))}</b><span>${esc(modelOf(e) || 'Google Cast')} · ${esc(stateTxt(e))}</span></div><button class="w-ren inl" data-wact="rename" data-eid="${esc(e)}" aria-label="${L('Rename', 'Naam aanpassen')}">${ic('pencil')}</button></div>
 ${offlineNote(e)}${controls(e)}
 <div class="sp-sec"><span class="sp-l">${ic('auto')}${L('Christmas radio', 'Kerstradio')}</span><div class="sp-chips">${last ? `<button class="sp-chip" data-wact="sp-play" data-v="${esc(last.id)}" data-eid="${esc(e)}" ${ok ? '' : 'disabled'}>↺ ${esc(last.name)}</button>` : ''}${st.filter((x) => !last || x.id !== last.id).slice(0, 3).map((x) => `<button class="sp-chip" data-wact="sp-play" data-v="${esc(x.id)}" data-eid="${esc(e)}" ${ok ? '' : 'disabled'}>${esc(x.name)}</button>`).join('')}<button class="sp-chip ghost" data-wact="page" data-v="sounds">${L('All sounds', 'Alle sounds')} ›</button></div></div>
+${mine().length ? `<div class="sp-sec"><span class="sp-l">${ic('play')}${L('My sounds', 'Mijn sounds')}</span><div class="sp-chips">${mine().slice(0, 6).map((x) => `<button class="sp-chip" data-wact="sp-play" data-v="${esc(x.id)}" data-eid="${esc(e)}" ${ok ? '' : 'disabled'}>${esc(x.name)}</button>`).join('')}</div></div>` : ''}
 <div class="sp-sec"><span class="sp-l">${ic('speaker')}${L('Announce', 'Omroepen')}</span><div class="sp-say"><input type="text" data-win="sp-msg" value="${esc(SN.msg)}" maxlength="300" placeholder="${L('Type a message…', 'Typ een bericht…')}" ${ok ? '' : 'disabled'}><button class="btn pri" data-wact="sp-say" data-eid="${esc(e)}" ${ok ? '' : 'disabled'}>${L('Say', 'Spreek uit')}</button></div>
 <div class="sp-chips">${PHRASES().map((p) => `<button class="sp-chip" data-wact="sp-phrase" data-v="${esc(p)}" data-eid="${esc(e)}" ${ok ? '' : 'disabled'}>${esc(p)}</button>`).join('')}</div></div>
 <div class="sp-sec"><span class="sp-l">${ic('moon')}${L('Sleep timer', 'Slaaptimer')}${sl ? ` · <b>${sl} min</b>` : ''}</span><div class="sp-chips">${[15, 30, 45, 60].map((m) => `<button class="sp-chip" data-wact="sp-sleep" data-v="${m}" data-eid="${esc(e)}" ${ok ? '' : 'disabled'}>${m} min</button>`).join('')}${sl ? `<button class="sp-chip ghost" data-wact="sp-sleep" data-v="0" data-eid="${esc(e)}">${L('Cancel', 'Annuleren')}</button>` : ''}</div></div></div>`;
@@ -113,6 +131,10 @@ ${offlineNote(e)}${controls(e)}
       let out = `<div class="w-pagebar"><h1>Sounds</h1></div>`;
       if (!sp.length) return out + `<p class="w-empty">${L('No Google Cast speakers found in Home Assistant.', 'Geen Google Cast-speakers gevonden in Home Assistant.')}</p>`;
       out += `<section class="w-panel" data-k="snd-sp"><div class="w-ph"><h2>${L('Play on', 'Afspelen op')}</h2></div><div class="sp-pick">${sp.map((x) => `<button class="sp-p${x === e ? ' on' : ''}${avail(x) ? '' : ' na'}" data-wact="sp-pick" data-eid="${esc(x)}" data-k="spp-${esc(x)}">${ic('speaker')}<span>${esc(core.nameOf(x))}<small>${avail(x) ? esc(stateTxt(x)) : 'Offline'}</small></span></button>`).join('')}</div>${e ? offlineNote(e) + controls(e) : ''}</section>`;
+      const my = mine(); const nowId = SN.now && S.states[SN.now.e] && S.states[SN.now.e].state === 'playing' ? SN.now.id : null;
+      out += `<section class="w-panel" data-k="snd-mine"><div class="w-ph"><h2>${L('My sounds', 'Mijn sounds')}</h2><button class="w-link" data-wact="sp-mine-refresh">${ic('refresh')}<span>${L('Refresh', 'Vernieuwen')}</span></button></div>
+${my.length ? `<div class="snd-grid">${my.map((x) => `<button class="snd mine${nowId === x.id ? ' on' : ''}" data-wact="sp-play" data-v="${esc(x.id)}" data-k="snd-${esc(x.id)}"><span class="snd-i">${nowId === x.id ? '<i class="sp-eq"><b></b><b></b><b></b></i>' : ic('play')}</span><span class="snd-t"><b>${esc(x.name)}</b><small>${esc(x.folder || L('My media', 'Mijn media'))}</small></span></button>`).join('')}</div>`
+        : `<p class="w-empty" style="padding:6px 2px">${MY.busy || MY.list == null ? L('Loading…', 'Laden…') : L('No sounds yet. In Home Assistant go to Media → My media → Upload and add mp3 files; they appear here by themselves.', 'Nog geen sounds. Ga in Home Assistant naar Media → Mijn media → Uploaden en voeg mp3-bestanden toe; ze verschijnen hier vanzelf.')}</p>`}</section>`;
       out += `<section class="w-panel" data-k="snd-list"><div class="w-ph"><h2>${L('Radio', 'Radio')}</h2></div><div class="sp-cats">${CATS.map(([id, l]) => `<button class="${SN.cat === id ? 'on' : ''}" data-wact="sp-cat" data-v="${id}">${esc(l())}</button>`).join('')}</div>
 <label class="m-row"><input type="text" data-win="sp-q" value="${esc(SN.q)}" placeholder="${L('Search a station…', 'Zoek een zender…')}" autocomplete="off"></label>
 ${SN.err ? `<p class="sp-off">${ic('alert')}<span>${esc(SN.err)}</span></p>` : ''}${SN.loading && !list.length ? `<p class="w-empty">${L('Loading stations…', 'Zenders laden…')}</p>` : ''}
@@ -121,10 +143,11 @@ ${SN.err ? `<p class="sp-off">${ic('alert')}<span>${esc(SN.err)}</span></p>` : '
 <p class="w-note">${L('Stations come from the free Radio Browser directory. Individual songs need a music service (e.g. Spotify) in Home Assistant.', 'Zenders komen uit de gratis Radio Browser-lijst. Losse liedjes kiezen kan alleen met een muziekdienst (zoals Spotify) in Home Assistant.')}</p></section>`;
       return out;
     }
-    function find(id) { const all = [].concat(SN.list || []); CATS.forEach(([c]) => { try { const x = JSON.parse(localStorage.getItem('ch.radio.' + c) || 'null'); if (x) all.push.apply(all, x.list); } catch (e) { /* ignore */ } }); try { const l = JSON.parse(localStorage.getItem('ch.radio.last') || 'null'); if (l) all.push(l); } catch (e) { /* ignore */ } return all.find((x) => x.id === id) || null; }
+    function find(id) { const all = [].concat(SN.list || [], MY.list || []); CATS.forEach(([c]) => { try { const x = JSON.parse(localStorage.getItem('ch.radio.' + c) || 'null'); if (x) all.push.apply(all, x.list); } catch (e) { /* ignore */ } }); try { const l = JSON.parse(localStorage.getItem('ch.radio.last') || 'null'); if (l) all.push(l); } catch (e) { /* ignore */ } return all.find((x) => x.id === id) || null; }
     function onAct(a, el) {
       const e = el.dataset.eid || player();
       if (a === 'sp-pick') { SN.player = el.dataset.eid; settings.soundPlayer = SN.player; core.saveSettings(); core.schedule(true); return true; }
+      if (a === 'sp-mine-refresh') { loadMine(true); core.toast(L('Refreshing…', 'Vernieuwen…'), 'ok'); return true; }
       if (a === 'sp-cat') { SN.cat = el.dataset.v; SN.list = null; load(SN.cat); core.schedule(true); return true; }
       if (a === 'sp-play') { const st = find(el.dataset.v); if (st) playStation(st, e); return true; }
       if (!core.canSend()) return true;
@@ -142,6 +165,7 @@ ${SN.err ? `<p class="sp-off">${ic('alert')}<span>${esc(SN.err)}</span></p>` : '
       if (k === 'sp-vol') { const b = el.parentNode.querySelector('b'); if (b) b.textContent = el.value + '%'; if (ev && ev.type === 'change' && core.canSend()) core.svc('media_player', 'volume_set', { entity_id: el.dataset.eid, volume_level: +el.value / 100 }); return true; }
       return false;
     }
-    return { pageHTML, speakerCard, roomSpeakers, speakers, stations, find, playStation, say, onAct, onInput, load, player };
+    function nowPlaying() { return speakers().filter((e) => (S.states[e] || {}).state === 'playing').map((e) => ({ e, title: ((S.states[e] || {}).attributes || {}).media_title || (SN.now && SN.now.e === e ? SN.now.name : '') })); }
+    return { pageHTML, speakerCard, roomSpeakers, speakers, stations, mine, find, playStation, say, onAct, onInput, load, player, nowPlaying, controls };
   };
 })();
