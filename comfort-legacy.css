@@ -2902,6 +2902,23 @@ html.w-g3d .hs-b,
 html.w-g3d .hs-cat{background:var(--g3-tile);box-shadow:var(--g3-sh-s);border-color:rgba(255, 255, 255, .05)}
 html.w-g3d .hs-b.on{background:var(--g3-on);border-color:rgba(52, 199, 123, .4)}
 html.w-g3d .hs-tv{color:#f2f5f3}
+.hs-grid .hs-c-rooms4{grid-column:1/-1}
+.hs-clock .hs-day{display:block;font-size:40px;font-weight:650;letter-spacing:-.02em;color:var(--text)}
+.hs-clock .hs-date{display:block;font-size:20px;color:var(--text2);margin-top:2px}
+.hs-clock .hs-time{display:block;font-size:52px;font-weight:200;line-height:1.1;margin-top:8px;color:var(--text)}
+.hs-c-avg > .w-ph{display:none}
+.hs-c-avg .s-avg{width:100%;margin:0}
+.hs-c-avg,
+.hs-c-clock,
+.hs-c-weather,
+.hs-c-agenda{-webkit-align-self:stretch;align-self:stretch}
+.hs-c-weather .hs-wx b{font-size:52px}
+.hs-c-weather .hs-wi{width:72px;height:72px}
+.hs-c-rooms4 .s-rooms{margin:0}
+.hs-c-avg .s-avg{grid-template-columns:minmax(0, 1fr);grid-gap:14px;height:100%}
+.hs-c-avg .s-avg-r{text-align:left}
+.hs-c-avg .s-avg-sub{display:block}
+html.w-g3d .hs-wi{background:rgba(255, 255, 255, .06);box-shadow:inset 0 1px 0 rgba(255, 255, 255, .08)}
 #deco{position:fixed;top:0;left:0;right:0;bottom:0;z-index:15;pointer-events:none;overflow:hidden}
 #deco *{pointer-events:none}
 .dc-garland{position:absolute;top:0;left:0;right:0;height:22px;border-top:2px solid rgba(60, 90, 60, .55)}

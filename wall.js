@@ -303,7 +303,7 @@ ${scenes.map((e) => `<button class="w-q" data-act="run" data-eid="${esc(e)}">${i
       const p = v == null ? null : Math.max(0, Math.min(100, (v - 14) / 12 * 100));
       return `<span class="s-gauge"><i class="s-gfill" style="width:${p == null ? 0 : p.toFixed(0)}%"></i>${p == null ? '' : `<b style="left:${p.toFixed(0)}%"></b>`}</span><span class="s-gl"><span>14°</span><span>20°</span><span>26°</span></span>`;
     }
-    function screenMain(m) {
+    function screenMain(m, part) { // part: 'avg' | 'rooms' (used by the Home Screens), else the whole Screen page
       const rooms = screenRooms(m);
       rooms.forEach((x) => { const te = core.mainTemp(x.r); if (te) core.st(te); x.r.devs.forEach((e) => core.st(e)); });
       const vals = rooms.map((x) => ({ x, v: core.tempOf(core.mainTemp(x.r)) }));
@@ -312,12 +312,13 @@ ${scenes.map((e) => `<button class="w-q" data-act="run" data-eid="${esc(e)}">${i
       const heatingNow = heaters(m).filter((e) => heatStatus(e).k === 'heat').length;
       let out = `<button class="s-avg" data-wact="screen-heat" data-k="s-avg"><span class="s-slats" aria-hidden="true"></span><span class="s-avg-l"><span class="s-cap">${L('Average house temperature', 'Gemiddelde huistemperatuur')}</span>${tempBig(avg)}<span class="s-avg-sub">${ok.length ? L(`Average of ${ok.length} rooms`, `Gemiddelde van ${ok.length} kamers`) : L('No valid sensor values', 'Geen geldige sensorwaarden')}${bad.length ? ' · ' + bad.map((y) => esc(y.x.label) + (y.v == null ? '' : L(' (backup sensor)', ' (reservesensor)'))).join(', ') + L(': sensor unavailable', ': sensor niet beschikbaar') : ''}</span></span>
 <span class="s-avg-r"><span class="s-heatnow${heatingNow ? ' on' : ''}">${ic('flame')}<b>${heatingNow ? L(`${heatingNow} heating`, `${heatingNow} verwarmt`) : L('No heating active', 'Geen verwarming actief')}</b></span><span class="s-go">${L('All heating', 'Alle verwarmingen')}${ic('chev')}</span></span></button>`;
-      out += `<div class="s-rooms">${rooms.map(({ r, label }) => { const v = core.tempOf(core.mainTemp(r)); const h = core.roomHum(r); const hs = roomHeat(r);
+      const avgOut = out; if (part === 'avg') return avgOut;
+      out = `<div class="s-rooms">${rooms.map(({ r, label }) => { const v = core.tempOf(core.mainTemp(r)); const h = core.roomHum(r); const hs = roomHeat(r);
         return `<button class="s-room${hs && hs.k === 'heat' ? ' heat' : ''}" data-wact="screen-room" data-v="${esc(r.id)}" data-k="s-room-${esc(r.id)}"><span class="s-rn">${esc(label)}</span>
 <span class="s-rt">${v == null ? `<span class="wv na">—</span><span class="s-na">${L('Sensor unavailable', 'Sensor niet beschikbaar')}</span>` : tempBig(v) + (deadSensors(r).length ? `<span class="s-na">${L('Room sensor unavailable · backup sensor used', 'Kamersensor niet beschikbaar · reservesensor gebruikt')}</span>` : '')}</span>
 <span class="s-rmeta">${h != null ? `<span>${ic('drop')}${Math.round(h)}%</span>` : ''}${hs ? `<span class="s-hs ${hs.k}">${ic('flame')}${esc(hs.t)}</span>` : ''}</span>${gauge(v)}</button>`; }).join('')}</div>`;
       if (!rooms.length) out += `<p class="w-empty">${L('No rooms with temperature sensors found.', 'Geen kamers met temperatuursensoren gevonden.')}</p>`;
-      return out;
+      return part === 'rooms' ? out : avgOut + out;
     }
     function heaterCard(e) {
       const s = core.st(e); if (!s) return ''; const a = s.attributes; const r = core.roomOfEid(e); const hs = heatStatus(e);
@@ -556,7 +557,7 @@ ${own ? `<div class="m-btns"><button class="btn" data-wact="ren-reset">${ic('ref
     }, 5000);
 
     if (window.ComfortSounds) SOUNDS = window.ComfortSounds(core);
-    if (window.ComfortHomes) HOMES = window.ComfortHomes(Object.assign({}, core, { panel, tile: (e) => tile(e), acCard, heaterCard, screenRooms, keyDevices, statusBody, roomCards: () => roomCards(), moods: () => MOODS, sounds: () => SOUNDS, weatherIcon: (c) => WICON[String(c || '').replace(/-/g, ' ')] || 'sun', weatherName: (c) => wName(String(c || '').replace(/-/g, ' ')) }));
+    if (window.ComfortHomes) HOMES = window.ComfortHomes(Object.assign({}, core, { panel, tile: (e) => tile(e), acCard, heaterCard, screenRooms, keyDevices, statusBody, roomCards: () => roomCards(), screenPart: (mm, p) => screenMain(mm, p), moods: () => MOODS, sounds: () => SOUNDS, weatherIcon: (c) => WICON[String(c || '').replace(/-/g, ' ')] || 'sun', weatherName: (c) => wName(String(c || '').replace(/-/g, ' ')) }));
     if (window.ComfortApple) APPLE = window.ComfortApple(Object.assign({}, core, { favs: (m) => keyDevices(m), moods: () => MOODS, sounds: () => SOUNDS }));
     if (window.ComfortWoning) WONING = window.ComfortWoning(Object.assign({}, core, { panel, tile: (e) => tile(e), acCard, heaterCard, weatherIcon: (c) => WICON[String(c || '').replace(/-/g, ' ')] || 'sun', weatherName: (c) => wName(String(c || '').replace(/-/g, ' ')) }));
     if (window.ComfortMoods) MOODS = window.ComfortMoods(Object.assign({}, core, { panel, fx: () => FX }));

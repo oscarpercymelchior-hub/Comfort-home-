@@ -14,6 +14,9 @@
     const KEYS = [['house', () => L('Whole house', 'Hele huis'), null], ['woonkamer', () => L('Living room', 'Woonkamer'), 'woon|living|lounge'], ['rosa', () => 'Rosa', 'rosa'], ['ouders', () => L('Parents', 'Ouders'), 'ouder|parent|master'], ['oscar', () => 'Oscar', 'oscar']];
     const LAYOUTS = [['big', () => L('Big temperature', 'Grote temperatuur'), 'climate'], ['compact', () => L('Compact devices', 'Compacte apparaten'), 'grid'], ['extended', () => L('Extended overview', 'Uitgebreid overzicht'), 'list'], ['minimal', () => L('Minimal', 'Minimalistisch'), 'sun']];
     const CARD = {
+      clock: { icon: 'clock', name: () => L('Day & date', 'Dag en datum') },
+      avg: { icon: 'climate', name: () => L('Average house temperature', 'Gemiddelde huistemperatuur'), house: true },
+      rooms4: { icon: 'grid', name: () => L('The 4 rooms', 'De 4 kamers'), house: true },
       temp: { icon: 'climate', name: () => L('Temperature', 'Temperatuur') },
       devices: { icon: 'light', name: () => L('Devices', 'Apparaten'), pick: 'devices' },
       climate: { icon: 'climate', name: () => L('Heating & air con', 'Verwarming en airco') },
@@ -23,10 +26,10 @@
       speaker: { icon: 'speaker', name: () => L('Speaker', 'Speaker') },
       rooms: { icon: 'grid', name: () => L('Rooms', 'Kamers'), house: true },
       weather: { icon: 'sun', name: () => L('Weather', 'Weer') },
-      agenda: { icon: 'clock', name: () => L('Up next (calendar)', 'Straks (agenda)') },
+      agenda: { icon: 'clock', name: () => L('Calendar', 'Kalender') },
       status: { icon: 'list', name: () => 'Status' }
     };
-    const DEF = { house: ['temp', 'rooms', 'buttons', 'devices', 'climate', 'status'], room: ['temp', 'devices', 'moods', 'climate', 'speaker', 'sensors'] };
+    const DEF = { house: ['clock', 'weather', 'avg', 'agenda', 'rooms4'], room: ['temp', 'devices', 'moods', 'climate', 'speaker', 'sensors'] };
     let E = null; // edit draft { key, layout, cards }
     let D = null; // drag state
 
@@ -59,9 +62,13 @@
       if (t === 'moods') { return r && core.moods() ? core.moods().sectionHTML(r, true) : ''; }
       if (t === 'speaker') { const so = core.sounds && core.sounds(); if (!so) return ''; const sp = r ? so.roomSpeakers(r) : so.nowPlaying().map((x) => x.e); return sp.length ? sp.map((e) => so.speakerCard(e)).join('') : `<p class="w-empty">${L('No speaker here.', 'Geen speaker hier.')}</p>`; }
       if (t === 'rooms') { return core.roomCards(); }
+      if (t === 'avg') return core.screenPart(mm, 'avg');
+      if (t === 'rooms4') return core.screenPart(mm, 'rooms');
+      if (t === 'clock') { const n = new Date(); const loc = nl() ? 'nl-NL' : 'en-GB'; const day = n.toLocaleDateString(loc, { weekday: 'long' }); const date = n.toLocaleDateString(loc, { day: 'numeric', month: 'long', year: 'numeric' });
+        return `<div class="hs-clock"><b class="hs-day">${esc(day.charAt(0).toUpperCase() + day.slice(1))}</b><span class="hs-date">${esc(date)}</span><span class="hs-time num">${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}</span></div>`; }
       if (t === 'weather') { const w = Object.keys(S.states).find((e) => e.startsWith('weather.')); if (!w) return `<p class="w-empty">${L('No weather in Home Assistant.', 'Geen weer in Home Assistant.')}</p>`; const s = S.states[w]; const a = s.attributes;
         return `<div class="hs-wx"><span class="hs-wi">${ic(core.weatherIcon(s.state))}</span><div><b class="num">${a.temperature != null ? T(+a.temperature) : '–'}</b><span>${esc(core.weatherName(s.state))}${a.humidity != null ? ' · ' + Math.round(a.humidity) + '%' : ''}${a.wind_speed != null ? ' · ' + Math.round(a.wind_speed) + ' ' + esc(a.wind_speed_unit || 'km/h') : ''}</span></div></div>`; }
-      if (t === 'agenda') { const X = core.extra && core.extra(); if (!X || !X.hasCal || !X.hasCal()) return `<p class="w-empty">${L('No calendar connected for this user.', 'Geen agenda gekoppeld voor deze gebruiker.')}</p>`; const ev = X.upcoming(4);
+      if (t === 'agenda') { const X = core.extra && core.extra(); if (!X || !X.hasCal || !X.hasCal()) return `<p class="w-empty">${L('No calendar connected for this user.', 'Geen agenda gekoppeld voor deze gebruiker.')}</p>`; const ev = X.upcoming(6);
         return ev.length ? `<div class="w-up">${ev.map((x) => `<div class="w-upi${x.cancelled ? ' x' : ''}" style="--c:${x.color || 'var(--accent)'}"><span class="num">${x.allDay ? L('All day', 'Hele dag') : String(x.s.getHours()).padStart(2, '0') + ':' + String(x.s.getMinutes()).padStart(2, '0')}</span><b>${esc(x.title)}</b>${x.loc ? `<small>${esc(x.loc)}</small>` : ''}</div>`).join('')}</div>` : `<p class="w-empty">${L('Nothing planned.', 'Niets gepland.')}</p>`; }
       if (t === 'status') return core.statusBody(mm);
       return '';
